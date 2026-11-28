@@ -25,6 +25,14 @@
   ],
   "rewrites": [
     {
+      "source": "/christmas-games",
+      "destination": "/christmas-games/index.html"
+    },
+    {
+      "source": "/christmas-games/tv",
+      "destination": "/christmas-games/index.html"
+    },
+    {
       "source": "/privacy",
       "destination": "/privacy.html"
     },
@@ -37,7 +45,7 @@
       "destination": "/api/iclock/cdata"
     },
     {
-      "source": "/((?!api|iclock).*)",
+      "source": "/((?!api|iclock|christmas-games).*)",
       "destination": "/index.html"
     }
   ]
