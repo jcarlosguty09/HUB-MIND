@@ -362,6 +362,7 @@
   </style>
 
 <link rel="stylesheet" href="/competition.css">
+<style>.booking-controls{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.booking-slot{border:1px solid var(--border);background:var(--surface);padding:16px;border-radius:12px;margin:12px 0}.booking-slot button{margin:6px 6px 0 0}.booking-slot p{margin:8px 0}</style>
 </head>
 <body data-theme="dark">
 
@@ -423,6 +424,7 @@
       <button class="nav-tab" data-view="dashboard-admin"><i class="ti ti-layout-dashboard"></i><span>Panel</span></button>
       <button class="nav-tab active" data-view="calendar"><i class="ti ti-calendar"></i><span>Calendario</span></button>
       <button class="nav-tab" data-view="today"><i class="ti ti-barbell"></i><span>Hoy</span></button>
+      <button class="nav-tab" data-view="bookings"><i class="ti ti-calendar-event"></i><span>Reservas</span></button>
       <button class="nav-tab" data-view="classes"><i class="ti ti-clock-hour-4"></i><span>Clases</span></button>
       <button class="nav-tab" data-view="checkins"><i class="ti ti-scan"></i><span>Check-ins</span></button>
       <button class="nav-tab" data-view="members" id="nav-tab-members" style="display:none"><i class="ti ti-users"></i><span>Miembros</span></button>
@@ -462,6 +464,7 @@
       </section>
 
       <!-- CLASSES SCHEDULE VIEW -->
+      <section id="view-bookings" class="view"><div id="booking-staff"></div></section>
       <section id="view-classes" class="view">
         <div class="classes-header">
           <h2 class="checkins-title">Clases de hoy</h2>
@@ -982,6 +985,7 @@
     <nav class="nav-tabs">
       <button class="nav-tab active" data-aview="today"><i class="ti ti-barbell"></i><span>Hoy</span></button>
       <button class="nav-tab" data-aview="tomorrow"><i class="ti ti-calendar-event"></i><span>Mañana</span></button>
+      <button class="nav-tab" data-aview="bookings"><i class="ti ti-calendar-event"></i><span>Reservas</span></button>
       <button class="nav-tab" data-aview="classes"><i class="ti ti-clock"></i><span>Clases</span></button>
       <button class="nav-tab" data-aview="competitions"><span>Competitions</span></button>
       <button class="nav-tab" data-aview="hyrox-race"><i class="ti ti-flag-checkered"></i><span>HYROX Race</span></button>
@@ -997,6 +1001,7 @@
         <div class="atleta-day-header" id="atleta-tomorrow-header"></div>
         <div id="atleta-tomorrow-content"></div>
       </section>
+      <section id="aview-bookings" class="view"><div id="booking-athlete"></div></section>
       <section id="aview-classes" class="view">
         <div class="classes-header">
           <h2 class="checkins-title">Clases de hoy</h2>
@@ -1161,6 +1166,7 @@
   <script src="/race-control.js?v=8"></script>
   <script src="/competition-engine.js"></script>
   <script src="/competition-control.js"></script>
+  <script src="/booking-ui.js"></script>
   <script src="/app.js"></script>
   <script src="/membership-excel.js?v=1"></script>
   <script src="/reports-export.js?v=2"></script>
