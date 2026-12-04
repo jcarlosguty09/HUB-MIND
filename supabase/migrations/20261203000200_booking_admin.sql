@@ -32,4 +32,19 @@ begin
 end $$;
 revoke all on function public.booking_block(uuid,boolean),public.booking_staff_schedules(uuid),public.booking_edit_schedule(uuid,time,time,boolean),public.booking_roster_named(uuid) from public,anon,authenticated;
 grant execute on function public.booking_block(uuid,boolean),public.booking_staff_schedules(uuid),public.booking_edit_schedule(uuid,time,time,boolean),public.booking_roster_named(uuid) to authenticated;
+create function public.booking_capacity(p_session uuid,p_capacity int,p_external int) returns void
+language plpgsql security definer set search_path=pg_catalog as $
+declare x public.booking_sessions%rowtype; s public.booking_schedules%rowtype; n int; g int; m int;
+begin
+ select * into x from public.booking_sessions where id=p_session for update;
+ if not found then raise exception 'Horario inexistente'; end if;
+ select * into s from public.booking_schedules where id=x.schedule_id;
+ if not public.booking_is_staff(s.organization_id) then raise exception 'Acceso denegado'; end if;
+ if p_capacity is null or p_external is null or p_capacity<1 or p_capacity>case when s.service='openbox' then 7 else 5 end or p_external<0 or p_external>least(p_capacity,case when s.service='openbox' then 0 else 2 end) then raise exception 'Capacidad inválida'; end if;
+ select count(*),count(*) filter(where user_id is null),count(*) filter(where user_id is not null) into n,g,m from public.bookings where session_id=x.id and status<>'cancelled';
+ if n>p_capacity or g>p_external or (x.starts_at-clock_timestamp()>interval '2 hours' and m>p_capacity-p_external) then raise exception 'Existen reservas incompatibles'; end if;
+ update public.booking_sessions set capacity=p_capacity,external_quota=p_external where id=x.id;
+end $;
+revoke all on function public.booking_capacity(uuid,int,int) from public,anon,authenticated;
+grant execute on function public.booking_capacity(uuid,int,int) to authenticated;
 commit;
