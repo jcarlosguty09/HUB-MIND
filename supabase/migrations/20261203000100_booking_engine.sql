@@ -57,7 +57,7 @@ create function public.booking_list(p_org uuid,p_day date) returns table(session
 language plpgsql security definer set search_path=pg_catalog as $$
 begin
  if not (public.booking_is_staff(p_org) or public.booking_is_member(p_org)) then raise exception 'Acceso denegado'; end if;
- if p_day not between (now() at time zone 'America/Mexico_City')::date and (now() at time zone 'America/Mexico_City')::date+7 then raise exception 'Fecha fuera de rango'; end if;
+ if p_day is null or p_day not between (now() at time zone 'America/Mexico_City')::date and (now() at time zone 'America/Mexico_City')::date+7 then raise exception 'Fecha fuera de rango'; end if;
  insert into public.booking_sessions(schedule_id,local_day,starts_at,ends_at,capacity,external_quota)
  select s.id,p_day,(p_day+s.start_time) at time zone 'America/Mexico_City',(p_day+s.end_time) at time zone 'America/Mexico_City',s.capacity,s.external_quota
  from public.booking_schedules s where s.organization_id=p_org and s.enabled and s.weekday=extract(dow from p_day)
@@ -65,10 +65,10 @@ begin
  return query select x.id,s.service,x.starts_at,x.ends_at,x.capacity,
  greatest(0,least(x.capacity-c.total,case when x.starts_at-now()>interval '2 hours' then x.capacity-x.external_quota-c.members else x.capacity-c.total end)),
  greatest(0,least(x.capacity-c.total,x.external_quota-c.guests)),
- (select b.id from public.bookings b where b.session_id=x.id and b.user_id=auth.uid() and b.status='confirmed'),x.blocked
+ (select b.id from public.bookings b where b.session_id=x.id and b.user_id=auth.uid() and b.status='confirmed'),(x.blocked or not s.enabled)
  from public.booking_sessions x join public.booking_schedules s on s.id=x.schedule_id
  cross join lateral(select count(*)::int total,count(*) filter(where b.user_id is not null)::int members,count(*) filter(where b.user_id is null)::int guests from public.bookings b where b.session_id=x.id and b.status<>'cancelled') c
- where s.organization_id=p_org and x.local_day=p_day and s.enabled order by x.starts_at;
+ where s.organization_id=p_org and x.local_day=p_day order by x.starts_at;
 end $$;
 create function public.booking_reserve(p_session uuid,p_guest_name text default null,p_guest_channel text default null) returns uuid
 language plpgsql security definer set search_path=pg_catalog as $$
@@ -103,7 +103,7 @@ begin
  staff:=public.booking_is_staff(org);
  if not staff and (b.user_id is distinct from auth.uid() or auth.uid() is null or p_status<>'cancelled' or x.starts_at-clock_timestamp()<interval '2 hours') then raise exception 'Cambio no autorizado'; end if;
  select * into b from public.bookings where id=p_booking for update;
- if b.status<>'confirmed' or p_status not in ('cancelled','attended','no_show') or (p_status='no_show' and clock_timestamp()<x.ends_at) or (p_status='attended' and clock_timestamp()<x.starts_at) then raise exception 'Transición inválida'; end if;
+ if b.status<>'confirmed' or p_status is null or p_status not in ('cancelled','attended','no_show') or (p_status='no_show' and clock_timestamp()<x.ends_at) or (p_status='attended' and clock_timestamp()<x.starts_at) then raise exception 'Transición inválida'; end if;
  update public.bookings set status=p_status where id=b.id;
  insert into public.booking_audit(booking_id,actor,action) values(b.id,auth.uid(),p_status);
 end $$;
