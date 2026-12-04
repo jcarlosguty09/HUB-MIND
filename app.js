@@ -122,13 +122,13 @@ const STAFF_ROLE_LABELS = {
 
 const ROLE_ALLOWED_VIEWS = {
   // Admin Maestro: acceso total de operación de la organización.
-  master_admin: new Set(['dashboard-admin','calendar','today','classes','checkins','members','reports','finance','crm','leaderboard-admin','history','hyrox-race','competitions']),
+  master_admin: new Set(['dashboard-admin','calendar','today','classes','checkins','bookings','members','reports','finance','crm','leaderboard-admin','history','hyrox-race','competitions']),
 
   // Admin: entrenamiento + operación + CRM. No es el rol máximo.
-  admin: new Set(['dashboard-admin','calendar','today','classes','checkins','members','reports','crm','leaderboard-admin','history','hyrox-race','competitions']),
+  admin: new Set(['dashboard-admin','calendar','today','classes','checkins','bookings','members','reports','crm','leaderboard-admin','history','hyrox-race','competitions']),
 
   // Coach: entrenamiento y operación deportiva. NO ve CRM.
-  coach: new Set(['calendar','today','classes','checkins','leaderboard-admin','history','hyrox-race','competitions']),
+  coach: new Set(['calendar','today','classes','checkins','bookings','leaderboard-admin','history','hyrox-race','competitions']),
 
   // Sales: solamente CRM.
   sales: new Set(['crm']),
@@ -194,6 +194,7 @@ function showView(v) {
   if (v === 'history')          renderHistory();
   if (v === 'leaderboard-admin') renderGlobalLeaderboard('view-leaderboard-admin');
   if (v === 'checkins') renderCheckins();
+  if (v === 'bookings') BookingUI.render('booking-staff',true);
   if (v === 'dashboard-admin') renderAdminDashboard();
   if (v === 'members') renderMembers();
   if (v === 'reports') { renderReports(); window.refreshReportExportPermissions?.(); }
@@ -2310,6 +2311,7 @@ async function init() {
       document.querySelectorAll('#app-atleta .view').forEach(s => s.classList.remove('active'));
       el(`aview-${btn.dataset.aview}`).classList.add('active');
       if (btn.dataset.aview === 'dashboard')   renderAthleteDashboard();
+      if (btn.dataset.aview === 'bookings') BookingUI.render('booking-athlete');
       if (btn.dataset.aview === 'leaderboard') renderGlobalLeaderboard('aview-leaderboard');
       if (btn.dataset.aview === 'classes')     renderClasses('aclasses-list', 'aclasses-date-label');
       if (btn.dataset.aview === 'competitions') CompetitionControl.render('competition-athlete');
