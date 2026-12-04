@@ -51,7 +51,7 @@ $$;
 create function public.booking_is_member(p_org uuid) returns boolean
 language sql stable security definer set search_path=pg_catalog as $$
  select exists(select 1 from public.organization_members m where m.organization_id=p_org and m.user_id=auth.uid() and m.is_active)
- and exists(select 1 from public.member_memberships m where m.organization_id=p_org and m.user_id=auth.uid() and m.status::text='active' and m.starts_at<=now() and (m.expires_at is null or m.expires_at>=now()))
+ and exists(select 1 from public.member_memberships m where m.organization_id=p_org and m.user_id=auth.uid() and m.status::text='active' and m.starts_at<=(now() at time zone 'America/Mexico_City')::date and (m.expires_at is null or m.expires_at>=(now() at time zone 'America/Mexico_City')::date))
 $$;
 create function public.booking_list(p_org uuid,p_day date) returns table(session_id uuid,service text,starts_at timestamptz,ends_at timestamptz,capacity int,member_available int,external_available int,my_booking uuid,blocked boolean)
 language plpgsql security definer set search_path=pg_catalog as $$
