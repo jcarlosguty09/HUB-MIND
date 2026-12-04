@@ -1013,6 +1013,7 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
     <div class="dash-scores-list" id="dash-scores-list"></div>
   `;
 
+  const injuryPanel=document.createElement('section');injuryPanel.className='a360-panel';dashEl.insertBefore(injuryPanel,dashEl.querySelector('.podium-cards'));Athlete360.attach(injuryPanel,userId,name,await Athlete360.list([userId]).catch(()=>null),()=>renderAthleteDashboard());
   // Edit profile button
   el('dash-edit-profile').addEventListener('click', () => showProfileModal());
 
@@ -1447,6 +1448,7 @@ async function renderCheckins() {
       ...rows.filter(r => r.assigned_class_by).map(r => r.assigned_class_by),
     ])];
     const profiles = userIds.length ? await ProfileAPI.getMany(userIds) : {};
+    const injuryRows = await Athlete360.list([...new Set(rows.filter(r=>r.user_id).map(r=>r.user_id))]).catch(()=>null);
 
     const q = (search || '').toLowerCase().trim();
     const filtered = rows.filter(r => {
@@ -1539,6 +1541,7 @@ async function renderCheckins() {
           </select>
         </div>`;
 
+      if(row.user_id) Athlete360.attach(card,row.user_id,name,injuryRows,()=>load(date,search));
       if (isUnknown) {
         card.querySelector('.checkin-top')?.addEventListener('click', () => showLinkModal(row.zk_user_id, listEl, date, search, load));
       }
@@ -4484,6 +4487,7 @@ async function renderMembers() {
         </div>
         ${membershipHTML}
         <div class="member-perms">${perms}</div>`;
+      Athlete360.attach(card,m.id,name,null);
       listEl.appendChild(card);
     });
 
