@@ -762,10 +762,8 @@ async function renderProjLeaderboard() {
   if (!scores.length) { lbEl.innerHTML = '<div class="proj-lb-empty">Sin scores todavía</div>'; return; }
 
   const scoreType = scores[0]?.score_type || 'high';
-  const sorted = [...scores].sort((a, b) => {
-    const na = parseFloat(a.score), nb = parseFloat(b.score);
-    if (!isNaN(na) && !isNaN(nb)) return scoreType === 'high' ? nb - na : na - nb;
-    return scoreType === 'high' ? b.score.localeCompare(a.score) : a.score.localeCompare(b.score);
+  const sorted = scores.filter(s=>ScoreRank.eligible(s)).sort((a, b) => {
+    return ScoreRank.compare(a,b,scoreType);
   }).slice(0, 5);
 
   const profiles  = await ProfileAPI.getMany(sorted.map(s => s.user_id));
@@ -1017,6 +1015,7 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
   // Edit profile button
   el('dash-edit-profile').addEventListener('click', () => showProfileModal());
 
+  const performanceButton=document.createElement('button');performanceButton.type='button';performanceButton.className='a360-btn';performanceButton.textContent='Historial de rendimiento';performanceButton.onclick=()=>Athlete360.performance(userId,name);dashEl.insertBefore(performanceButton,el('dash-scores-list'));
   // Recent scores
   const scoresList = el('dash-scores-list');
   if (!recentScores.length) {
@@ -1287,10 +1286,8 @@ async function refreshLeaderboardTable(lb, dateKey, classId, currentUserId, isAd
   const scoreType = scores[0]?.score_type || 'high';
 
   // Try numeric sort, fall back to string sort
-  const sorted = [...scores].sort((a, b) => {
-    const na = parseFloat(a.score), nb = parseFloat(b.score);
-    if (!isNaN(na) && !isNaN(nb)) return scoreType === 'high' ? nb - na : na - nb;
-    return scoreType === 'high' ? b.score.localeCompare(a.score) : a.score.localeCompare(b.score);
+  const sorted = scores.filter(s=>ScoreRank.eligible(s)).sort((a, b) => {
+    return ScoreRank.compare(a,b,scoreType);
   });
 
   // Get athlete names
@@ -1940,14 +1937,12 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
     if (!catScores.length) return '';
 
     // Separar los que tienen score de los "solo completada"
-    const withScore = catScores.filter(s => !s.completed && s.score && s.score.trim());
-    const completedOnly = catScores.filter(s => s.completed || !s.score || !s.score.trim());
+    const withScore = catScores.filter(s => ScoreRank.eligible(s));
+    const completedOnly = catScores.filter(s => !ScoreRank.eligible(s));
 
     // Ordenar los que tienen score
     withScore.sort((a, b) => {
-      const na = parseFloat(a.score), nb = parseFloat(b.score);
-      if (!isNaN(na) && !isNaN(nb)) return scoreType === 'high' ? nb - na : na - nb;
-      return scoreType === 'high' ? b.score.localeCompare(a.score) : a.score.localeCompare(b.score);
+      return ScoreRank.compare(a,b,scoreType);
     });
 
     const medals = ['🥇','🥈','🥉'];
@@ -4488,6 +4483,7 @@ async function renderMembers() {
         ${membershipHTML}
         <div class="member-perms">${perms}</div>`;
       Athlete360.attach(card,m.id,name,null);
+      const perf=document.createElement('button');perf.type='button';perf.className='a360-btn';perf.textContent='Rendimiento';perf.onclick=()=>Athlete360.performance(m.id,name);card.append(perf);
       listEl.appendChild(card);
     });
 
@@ -4701,6 +4697,9 @@ async function renderClasses(listId = 'classes-list', labelId = 'classes-date-la
         ${status === 'live' ? '<span class="class-live-dot"></span>' : ''}
         <span class="class-status-label class-status-${status}">${statusLabel}</span>
       </div>`;
+    if(listId==='classes-list'&&['coach','admin','master_admin'].includes(state.role)){
+      const b=document.createElement('button');b.type='button';b.className='a360-btn';b.textContent='Atletas y lesiones';b.onclick=()=>Athlete360.classRoster(c.id,cdmxDateStr(now),info.label);card.append(b);
+    }
     listEl.appendChild(card);
   });
 

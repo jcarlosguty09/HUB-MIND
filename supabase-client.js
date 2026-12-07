@@ -152,6 +152,19 @@ async function sbReq(method, path, body = null, prefer = 'return=representation'
 }
 
 // ---- SCORES ----
+// Shared score ranking: time, rounds+reps, numeric values; unknown formats sort last.
+const ScoreRank = {
+ value(raw) {
+  const s=String(raw??'').trim();
+  if (/^\d+:\d{2}(:\d{2})?$/.test(s)) {const p=s.split(':').map(Number);if(p.slice(1).some(n=>n>=60))return null;return {kind:'time',n:p.reduce((a,b)=>a*60+b,0),r:0};}
+  if (/^\d+\s*\+\s*\d+$/.test(s)){const [n,r]=s.split('+').map(Number);return {kind:'rounds',n,r};}
+  if (/^\d+(\.\d+)?\s*(lb|lbs|kg|reps|cal|cals|m|km)?$/i.test(s)){const m=s.match(/^([\d.]+)\s*(.*)$/);return {kind:m[2].toLowerCase().replace(/^lbs$/,'lb').replace(/^cals$/,'cal')||'number',n:Number(m[1]),r:0};}
+  return null;
+ },
+ eligible(s){return !s.completed&&String(s.score??'').trim()!==''&&this.value(s.score)!==null;},
+ compare(a,b,type){const x=this.value(a.score),y=this.value(b.score);if(!x||!y)return x?-1:y?1:0;if(x.kind!==y.kind)return x.kind.localeCompare(y.kind);return (type==='low'?1:-1)*((x.n-y.n)||(x.r-y.r));}
+};
+
 const ScoreAPI = {
   // Save score (admin/coach can pass any userId; atleta uses their own)
   async save(date, classId, userId, score, scoreType = 'high', category = 'rx', completed = false) {
@@ -563,32 +576,27 @@ const OrganizationMemberAPI = {
 const PodiumAPI = {
   async getForUser(userId) {
     try {
-      // Get all scores for dates where this user has a score
-      const myScores = await sbReq('GET', `wod_scores?select=*&user_id=eq.${userId}`);
-      if (!myScores.length) return { gold: 0, silver: 0, bronze: 0 };
-
-      let gold = 0, silver = 0, bronze = 0;
-
-      // For each date+class combo, get all scores and rank
-      const combos = [...new Set(myScores.map(s => `${s.date}|${s.class_id}`))];
-      for (const combo of combos) {
-        const [date, classId] = combo.split('|');
-        const allScores = await sbReq('GET', `wod_scores?select=*&date=eq.${date}&class_id=eq.${classId}`);
-        const myScore   = allScores.find(s => s.user_id === userId);
-        if (!myScore) continue;
-        const scoreType = myScore.score_type || 'high';
-        const sorted = [...allScores].sort((a, b) => {
-          const na = parseFloat(a.score), nb = parseFloat(b.score);
-          if (!isNaN(na) && !isNaN(nb)) return scoreType === 'high' ? nb - na : na - nb;
-          return scoreType === 'high' ? b.score.localeCompare(a.score) : a.score.localeCompare(b.score);
-        });
-        const pos = sorted.findIndex(s => s.user_id === userId);
-        if (pos === 0) gold++;
-        else if (pos === 1) silver++;
-        else if (pos === 2) bronze++;
+      const org=await sbReq('POST','rpc/current_organization_id',{});
+      if(!org)throw Error('Organización no disponible');
+      const mine=await sbReq('GET',`wod_scores?select=*&organization_id=eq.${org}&user_id=eq.${userId}&order=date.desc&limit=1000`);
+      let gold=0,silver=0,bronze=0;
+      const dates=[...new Set(mine.filter(s=>ScoreRank.eligible(s)).map(s=>s.date))];
+      for(let i=0;i<dates.length;i+=20){
+        const batch=dates.slice(i,i+20);
+        const all=[];
+        for(let offset=0;;offset+=500){
+          const page=await sbReq('GET',`wod_scores?select=*&organization_id=eq.${org}&date=in.(${batch.join(',')})&order=date,class_id,user_id&limit=500&offset=${offset}`);
+          all.push(...page);if(page.length<500)break;
+        }
+        for(const m of mine.filter(s=>batch.includes(s.date)&&ScoreRank.eligible(s))){
+          const kind=ScoreRank.value(m.score).kind;
+          const peers=all.filter(s=>s.date===m.date&&s.class_id===m.class_id&&(s.category||'rx')===(m.category||'rx')&&ScoreRank.eligible(s)&&ScoreRank.value(s.score).kind===kind);
+          const pos=peers.filter(s=>ScoreRank.compare(s,m,m.score_type||'high')<0).length;
+          if(pos===0)gold++;else if(pos===1)silver++;else if(pos===2)bronze++;
+        }
       }
-      return { gold, silver, bronze };
-    } catch(e) { return { gold: 0, silver: 0, bronze: 0 }; }
+      return {gold,silver,bronze};
+    }catch(e){console.warn('PodiumAPI',e.message);return {gold:0,silver:0,bronze:0};}
   },
 
   async getRecentScores(userId, limit = 10) {
