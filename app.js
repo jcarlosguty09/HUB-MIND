@@ -1946,18 +1946,21 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
     });
 
     const medals = ['🥇','🥈','🥉'];
+    const kinds=new Set(withScore.map(s=>ScoreRank.value(s.score).kind));
     const rankedRows = withScore.map((s, i) => {
+      const rank=withScore.filter(other=>ScoreRank.value(other.score).kind===ScoreRank.value(s.score).kind&&ScoreRank.compare(other,s,scoreType)<0).length;
+      const comparable=kinds.size===1;
       const profile  = profiles[s.user_id];
       const name     = profile?.full_name || nameMap[s.user_id] || '—';
       const avatar   = profile?.avatar_url;
       const initials = ProfileAPI.getInitials(profile?.full_name, nameMap[s.user_id]);
       const isMe     = s.user_id === currentUserId;
-      const medal    = i < 3 ? medals[i] : `${i+1}.`;
+      const medal    = comparable ? (rank < 3 ? medals[rank] : `${rank+1}.`) : '—';
       const avatarHTML = avatar
         ? `<img src="${avatar}" class="glb-avatar-img" />`
         : `<div class="glb-avatar-placeholder">${escHtml(initials)}</div>`;
       const genderIcon = profile?.gender === 'H' ? '♂' : profile?.gender === 'M' ? '♀' : '';
-      return `<div class="glb-row${isMe ? ' glb-row-me' : ''}${i < 3 ? ' glb-row-podium' : ''}">
+      return `<div class="glb-row${isMe ? ' glb-row-me' : ''}${comparable && rank < 3 ? ' glb-row-podium' : ''}">
         <span class="glb-pos">${medal}</span>
         ${avatarHTML}
         <div class="glb-name-wrap">
@@ -1986,7 +1989,7 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
           <span class="glb-name">${escHtml(name)}</span>
           ${isMe ? '<span class="lb-you">Tú</span>' : ''}
         </div>
-        <span class="glb-completed-tag">Completó</span>
+        <span class="glb-completed-tag">${s.completed || !String(s.score??'').trim() ? 'Completó' : escHtml(s.score)+' · Sin clasificación'}</span>
       </div>`;
     }).join('');
 
@@ -1995,7 +1998,7 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
     return `
       <div class="glb-cat-section">
         <div class="glb-cat-header">${catLabel}<span class="glb-cat-count">${catScores.length}</span></div>
-        <div class="glb-rows">${rankedRows}${completedRows}</div>
+        <div class="glb-rows">${kinds.size>1?'<div class="lb-empty">Formatos distintos: sin clasificación conjunta.</div>':''}${rankedRows}${completedRows}</div>
       </div>`;
   }
 

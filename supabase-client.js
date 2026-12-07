@@ -578,7 +578,8 @@ const PodiumAPI = {
     try {
       const org=await sbReq('POST','rpc/current_organization_id',{});
       if(!org)throw Error('Organización no disponible');
-      const mine=await sbReq('GET',`wod_scores?select=*&organization_id=eq.${org}&user_id=eq.${userId}&order=date.desc&limit=1000`);
+      const mine=[];
+      for(let offset=0;;offset+=500){const page=await sbReq('GET',`wod_scores?select=*&organization_id=eq.${org}&user_id=eq.${userId}&order=date.desc,class_id&limit=500&offset=${offset}`);mine.push(...page);if(page.length<500)break;}
       let gold=0,silver=0,bronze=0;
       const dates=[...new Set(mine.filter(s=>ScoreRank.eligible(s)).map(s=>s.date))];
       for(let i=0;i<dates.length;i+=20){
@@ -601,7 +602,8 @@ const PodiumAPI = {
 
   async getRecentScores(userId, limit = 10) {
     try {
-      const rows = await sbReq('GET', `wod_scores?select=*&user_id=eq.${userId}&order=date.desc&limit=${limit}`);
+      const org=await sbReq('POST','rpc/current_organization_id',{});if(!org)throw Error('Organización no disponible');
+      const rows = await sbReq('GET', `wod_scores?select=*&organization_id=eq.${org}&user_id=eq.${userId}&order=date.desc,class_id&limit=${limit}`);
       return rows || [];
     } catch(e) { return []; }
   },
