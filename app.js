@@ -1015,7 +1015,7 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
   // Edit profile button
   el('dash-edit-profile').addEventListener('click', () => showProfileModal());
 
-  const performanceButton=document.createElement('button');performanceButton.type='button';performanceButton.className='a360-btn';performanceButton.textContent='Historial de rendimiento';performanceButton.onclick=()=>Athlete360.performance(userId,name);dashEl.insertBefore(performanceButton,el('dash-scores-list'));
+  const performanceButton=document.createElement('button');performanceButton.type='button';performanceButton.className='a360-btn';performanceButton.textContent='ATHLETE 360 · Perfil deportivo';performanceButton.onclick=()=>Athlete360.profile(userId,name);dashEl.insertBefore(performanceButton,el('dash-scores-list'));
   // Recent scores
   const scoresList = el('dash-scores-list');
   if (!recentScores.length) {
@@ -4486,7 +4486,7 @@ async function renderMembers() {
         ${membershipHTML}
         <div class="member-perms">${perms}</div>`;
       Athlete360.attach(card,m.id,name,null);
-      const perf=document.createElement('button');perf.type='button';perf.className='a360-btn';perf.textContent='Rendimiento';perf.onclick=()=>Athlete360.performance(m.id,name);card.append(perf);
+      const perf=document.createElement('button');perf.type='button';perf.className='a360-btn';perf.textContent='ATHLETE 360';perf.onclick=()=>Athlete360.profile(m.id,name);card.append(perf);
       listEl.appendChild(card);
     });
 
