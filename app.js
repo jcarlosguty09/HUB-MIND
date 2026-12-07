@@ -4697,6 +4697,9 @@ async function renderClasses(listId = 'classes-list', labelId = 'classes-date-la
         ${status === 'live' ? '<span class="class-live-dot"></span>' : ''}
         <span class="class-status-label class-status-${status}">${statusLabel}</span>
       </div>`;
+    if(listId==='classes-list'&&['coach','admin','master_admin'].includes(state.role)){
+      const b=document.createElement('button');b.type='button';b.className='a360-btn';b.textContent='Atletas y lesiones';b.onclick=()=>Athlete360.classRoster(c.id,cdmxDateStr(now),info.label);card.append(b);
+    }
     listEl.appendChild(card);
   });
 
