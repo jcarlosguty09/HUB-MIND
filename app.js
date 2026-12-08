@@ -1441,17 +1441,21 @@ async function renderCheckins() {
   el('checkins-date-label').textContent = new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 
   // Atletas y horario semanal. Los check-ins se agrupan por class_schedule.id.
-  const athletes = await AthleteAPI.list();
+  const bounded = (fn, ms=12000) => new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Tiempo de espera agotado')),ms);Promise.resolve().then(fn).then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});});
+  const [athletes, allSchedule] = await Promise.all([bounded(()=>AthleteAPI.list()).catch(()=>[]),bounded(()=>ScheduleAPI.getAll()).catch(()=>null)]);
+  if(state.view!=='checkins')return;
   const nameMap = {};
   athletes.forEach(a => nameMap[a.id] = { name: a.display_name, avatar: a.avatar_url });
-  const allSchedule = await ScheduleAPI.getAll();
+
 
   async function load(date, search = '', background = false) {
     const seq = ++requestId;
     const key = date + '|' + search;
     const liveList = el('checkins-list');
     if (!liveList.children.length) liveList.innerHTML = '<div class="atleta-loading">Cargando...</div>';
-    const rows = await CheckinAPI.getForDate(date);
+    try {
+    const rows = await bounded(()=>CheckinAPI.getForDate(date));
+    if(!Array.isArray(rows))throw Error('No se pudieron consultar los check-ins');
 
 
     // Perfiles tanto de asistentes como de quienes pasaron lista.
@@ -1459,8 +1463,8 @@ async function renderCheckins() {
       ...rows.filter(r => r.user_id).map(r => r.user_id),
       ...rows.filter(r => r.assigned_class_by).map(r => r.assigned_class_by),
     ])];
-    const profiles = userIds.length ? await ProfileAPI.getMany(userIds) : {};
-    const injuryRows = await Athlete360.list([...new Set(rows.filter(r=>r.user_id).map(r=>r.user_id))]).catch(()=>null);
+    const profiles = userIds.length ? (await bounded(()=>ProfileAPI.getMany(userIds),5000).catch(()=>({}))) || {} : {};
+    const injuryRows = await bounded(()=>window.Athlete360?.list([...new Set(rows.filter(r=>r.user_id).map(r=>r.user_id))]),2500).catch(()=>null);
 
     if (seq !== requestId || state.view !== 'checkins' || el('checkins-date').value !== date || el('checkins-search').value !== search) return;
     if (background && (liveList.contains(document.activeElement) || document.querySelector('dialog[open], .modal-overlay:not(.hidden)'))) return;
@@ -1501,7 +1505,7 @@ async function renderCheckins() {
 
     // Clases correspondientes al día seleccionado, no al reloj actual.
     const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
-    const dayClasses = allSchedule
+    const dayClasses = (allSchedule || [])
       .filter(c => c.day_of_week === dayOfWeek)
       .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
     const scheduleMap = Object.fromEntries(dayClasses.map(c => [String(c.id), c]));
@@ -1519,6 +1523,7 @@ async function renderCheckins() {
 
     const listEl = el('checkins-list');
     listEl.innerHTML = '';
+    if(!Array.isArray(allSchedule)){const warning=document.createElement('p');warning.textContent='Horario no disponible. Reabre Check-ins para recuperar la asignación de clases.';listEl.append(warning);}
 
     if (!filtered.length) {
       listEl.innerHTML = '<div class="lb-empty" style="padding:32px;text-align:center">Sin check-ins para este día.</div>';
@@ -1526,7 +1531,7 @@ async function renderCheckins() {
       return;
     }
 
-    const canAssign = ['master_admin','admin','coach'].includes(state.role);
+    const canAssign = Array.isArray(allSchedule) && ['master_admin','admin','coach'].includes(state.role);
     const canAudit = ['master_admin','admin'].includes(state.role);
     const canDelete = ['master_admin','admin'].includes(state.role);
 
@@ -1582,7 +1587,7 @@ async function renderCheckins() {
           </select>
         </div>`;
 
-      if(row.user_id) Athlete360.attach(card,row.user_id,name,injuryRows,()=>load(date,search));
+      if(row.user_id && window.Athlete360) {try{Athlete360.attach(card,row.user_id,name,injuryRows,()=>load(date,search));}catch(e){console.warn('Seguimiento:',e);}}
       if (isUnknown) {
         card.querySelector('.checkin-top')?.addEventListener('click', () => showLinkModal(row.zk_user_id, listEl, date, search, load));
       }
@@ -1665,6 +1670,7 @@ async function renderCheckins() {
     const orphanRows = filtered.filter(r => r.assigned_class_id && !scheduleMap[String(r.assigned_class_id)]);
     if (orphanRows.length) addGroup('Clase fuera del horario actual', 'Revisa estas asignaciones', orphanRows, true);
     restore();
+    } catch(e) { if(seq!==requestId || state.view!=='checkins')return; console.warn('Check-ins:',e); if(background && lastKey)return; liveList.replaceChildren(); const msg=document.createElement('p');msg.textContent='No se pudieron cargar los check-ins. '+(e.message||'');liveList.append(msg);const retry=document.createElement('button');retry.className='btn-secondary';retry.textContent='Reintentar';retry.onclick=()=>renderCheckins();liveList.append(retry); }
   }
   // ---- Check-in manual (atleta registrado o visita) ----
   let manualType = 'atleta';
