@@ -2351,6 +2351,11 @@ async function init() {
     } catch(e) { errEl.textContent = e.message; errEl.classList.remove('hidden'); }
   });
 
+  // Athlete settings: existing action handlers remain unchanged.
+  const athleteSettings=document.querySelector('#app-atleta .topbar-actions');
+  const settingsToggle=athleteSettings.querySelector('.athlete-settings-toggle');
+  settingsToggle.onclick=()=>{const open=athleteSettings.classList.toggle('settings-open');settingsToggle.setAttribute('aria-expanded',String(open));};
+  document.addEventListener('click',e=>{if(!athleteSettings.contains(e.target)){athleteSettings.classList.remove('settings-open');settingsToggle.setAttribute('aria-expanded','false');}});
   // Atleta nav tabs
   const athleteNav = document.querySelector('#app-atleta > .nav-tabs');
   const moreToggle = athleteNav.querySelector('.athlete-more-toggle');
