@@ -1479,8 +1479,8 @@ async function renderCheckins() {
     }
     const pageY = window.scrollY;
     const viewportTop = Math.max(0, scrolls[0]?.[0].getBoundingClientRect().top || 0);
-    const anchor = preserve && [...liveList.querySelectorAll('[data-checkin-anchor]')].find(n => n.getBoundingClientRect().bottom > viewportTop);
-    const anchorId = anchor?.dataset.checkinAnchor, anchorTop = anchor?.getBoundingClientRect().top;
+    const anchor = preserve ? [...liveList.querySelectorAll('[data-checkin-anchor]')].find(n => n.getBoundingClientRect().bottom > viewportTop) : null;
+    const anchorId = anchor?.dataset?.checkinAnchor, anchorTop = anchor?.getBoundingClientRect().top;
     const restore = () => {
       if (!preserve) return;
       for (const [p,y] of scrolls) p.scrollTop = y;
