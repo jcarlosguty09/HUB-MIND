@@ -1423,6 +1423,8 @@ let _checkinPollInterval = null;
 let _allCheckins = [];
 
 async function renderCheckins() {
+  if (_checkinPollInterval) clearInterval(_checkinPollInterval);
+  let requestId = 0, lastSignature = '', lastKey = '';
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
 
   el('checkins-date').value = today;
@@ -1434,10 +1436,13 @@ async function renderCheckins() {
   athletes.forEach(a => nameMap[a.id] = { name: a.display_name, avatar: a.avatar_url });
   const allSchedule = await ScheduleAPI.getAll();
 
-  async function load(date, search = '') {
-    el('checkins-list').innerHTML = '<div class="atleta-loading"><i class="ti ti-loader-2"></i> Cargando...</div>';
+  async function load(date, search = '', background = false) {
+    const seq = ++requestId;
+    const key = date + '|' + search;
+    const liveList = el('checkins-list');
+    if (!liveList.children.length) liveList.innerHTML = '<div class="atleta-loading">Cargando...</div>';
     const rows = await CheckinAPI.getForDate(date);
-    _allCheckins = rows;
+
 
     // Perfiles tanto de asistentes como de quienes pasaron lista.
     const userIds = [...new Set([
@@ -1447,6 +1452,32 @@ async function renderCheckins() {
     const profiles = userIds.length ? await ProfileAPI.getMany(userIds) : {};
     const injuryRows = await Athlete360.list([...new Set(rows.filter(r=>r.user_id).map(r=>r.user_id))]).catch(()=>null);
 
+    if (seq !== requestId || state.view !== 'checkins' || el('checkins-date').value !== date || el('checkins-search').value !== search) return;
+    if (background && (liveList.contains(document.activeElement) || document.querySelector('dialog[open], .modal-overlay:not(.hidden)'))) return;
+    const signature = JSON.stringify([rows, profiles, injuryRows]);
+    if (background && key === lastKey && signature === lastSignature) return;
+    _allCheckins = rows;
+    const preserve = key === lastKey;
+    lastKey = key; lastSignature = signature;
+    const scrolls = [];
+    for (let p = liveList; p; p = p.parentElement) {
+      if (p.scrollHeight > p.clientHeight && p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) scrolls.push([p,p.scrollTop]);
+    }
+    const pageY = window.scrollY;
+    const anchor = preserve && [...liveList.querySelectorAll('[data-checkin-anchor]')].find(n => n.getBoundingClientRect().bottom > 0);
+    const anchorId = anchor?.dataset.checkinAnchor, anchorTop = anchor?.getBoundingClientRect().top;
+    const restore = () => {
+      if (!preserve) return;
+      for (const [p,y] of scrolls) p.scrollTop = y;
+      window.scrollTo(window.scrollX,pageY);
+      const next = anchorId && [...liveList.querySelectorAll('[data-checkin-anchor]')].find(n=>n.dataset.checkinAnchor===anchorId);
+      if (next) {
+        const delta = next.getBoundingClientRect().top-anchorTop;
+        const scroller = scrolls[0]?.[0];
+        if (scroller && scroller !== document.scrollingElement) scroller.scrollTop += delta;
+        else window.scrollBy(0,delta);
+      }
+    };
     const q = (search || '').toLowerCase().trim();
     const filtered = rows.filter(r => {
       if (!q) return true;
@@ -1480,6 +1511,7 @@ async function renderCheckins() {
 
     if (!filtered.length) {
       listEl.innerHTML = '<div class="lb-empty" style="padding:32px;text-align:center">Sin check-ins para este día.</div>';
+      restore();
       return;
     }
 
@@ -1515,6 +1547,7 @@ async function renderCheckins() {
         : '';
 
       const card = document.createElement('div');
+      card.dataset.checkinAnchor = row.id;
       card.className = `checkin-card${isUnknown ? ' checkin-unknown' : ''}`;
       card.innerHTML = `
         <div class="checkin-top">
@@ -1577,13 +1610,14 @@ async function renderCheckins() {
       return card;
     }
 
-    function addGroup(title, subtitle, groupRows, accent = false) {
+    function addGroup(title, subtitle, groupRows, accent = false, schedule = null) {
       const wrap = document.createElement('div');
       wrap.style.cssText = `margin:0 0 18px;border:1px solid var(--border);border-radius:14px;overflow:hidden;${accent ? 'border-color:rgba(245,158,11,.45);' : ''}`;
       const head = document.createElement('div');
       head.style.cssText = 'display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:var(--surface2);border-bottom:1px solid var(--border)';
       head.innerHTML = `<div><div style="font-weight:700">${title}</div>${subtitle ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${subtitle}</div>` : ''}</div><div style="font-weight:700">${groupRows.length}</div>`;
       wrap.appendChild(head);
+      if (schedule && canAssign) { const button = document.createElement('button'); button.className='a360-btn'; button.textContent='Registrar scores'; button.onclick=()=>Athlete360.classRoster(schedule.id,date,title,schedule.class_type); wrap.appendChild(button); }
       const body = document.createElement('div');
       body.style.cssText = 'padding:10px;display:grid;gap:8px';
       if (!groupRows.length) {
@@ -1613,12 +1647,13 @@ async function renderCheckins() {
         if (names) subtitle += ` · Lista por ${escHtml(names)}`;
         if (lastAt) subtitle += ` · última asignación ${new Date(lastAt).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'})}`;
       }
-      addGroup(`${fmtTime(c.start_time)} · ${escHtml(info.label)}`, subtitle, groupRows);
+      addGroup(`${fmtTime(c.start_time)} · ${escHtml(info.label)}`, subtitle, groupRows, false, c);
     });
 
     // Compatibilidad: si existe un assigned_class_id que ya no está en el horario actual.
     const orphanRows = filtered.filter(r => r.assigned_class_id && !scheduleMap[String(r.assigned_class_id)]);
     if (orphanRows.length) addGroup('Clase fuera del horario actual', 'Revisa estas asignaciones', orphanRows, true);
+    restore();
   }
   // ---- Check-in manual (atleta registrado o visita) ----
   let manualType = 'atleta';
@@ -1742,27 +1777,28 @@ async function renderCheckins() {
   };
 
   // Initial load (una sola consulta)
-  await load(today);
+  await load(today, el('checkins-search').value);
 
   // Date change
-  el('checkins-date').addEventListener('change', async (e) => {
+  el('checkins-date').onchange = async (e) => {
     const d = e.target.value;
     el('checkins-date-label').textContent = new Date(d + 'T12:00:00').toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
     await load(d, el('checkins-search').value);
-  });
+  };
 
   // Search
   let searchTimeout;
-  el('checkins-search').addEventListener('input', (e) => {
+  el('checkins-search').oninput = (e) => {
     clearTimeout(searchTimeout);
     searchTimeout = setTimeout(() => load(el('checkins-date').value, e.target.value), 300);
-  });
+  };
 
   // Auto-refresh every 15 seconds
   if (_checkinPollInterval) clearInterval(_checkinPollInterval);
   _checkinPollInterval = setInterval(async () => {
     if (state.view === 'checkins') {
-      await load(el('checkins-date').value, el('checkins-search').value);
+      if (document.querySelector('dialog[open], .modal-overlay:not(.hidden)') || el('checkins-list').contains(document.activeElement)) return;
+      await load(el('checkins-date').value, el('checkins-search').value, true);
     }
   }, 15000);
 }
@@ -4701,7 +4737,7 @@ async function renderClasses(listId = 'classes-list', labelId = 'classes-date-la
         <span class="class-status-label class-status-${status}">${statusLabel}</span>
       </div>`;
     if(listId==='classes-list'&&['coach','admin','master_admin'].includes(state.role)){
-      const b=document.createElement('button');b.type='button';b.className='a360-btn';b.textContent='Atletas y lesiones';b.onclick=()=>Athlete360.classRoster(c.id,cdmxDateStr(now),info.label);card.append(b);
+      const b=document.createElement('button');b.type='button';b.className='a360-btn';b.textContent='Atletas y lesiones';b.onclick=()=>Athlete360.classRoster(c.id,cdmxDateStr(now),info.label,c.class_type);card.append(b);
     }
     listEl.appendChild(card);
   });
