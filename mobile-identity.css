@@ -59,3 +59,51 @@
   #view-calendar .cal-day { min-height:68px; padding-inline:2px; }
   #view-calendar .cal-wod-dot { font-size:7px; padding-inline:2px; }
 }
+
+/* Athlete UI v2: shared profile hierarchy, mobile-first navigation. */
+#app-atleta .athlete-more-toggle {display:none}
+#app-atleta .dash-kicker {font-size:11px;letter-spacing:.13em;font-weight:700;color:var(--text3);margin:0 0 12px}
+#app-atleta .dash-athlete-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:22px}
+#app-atleta .dash-tool {display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;min-width:0;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface2);color:inherit;font:inherit;cursor:pointer}
+#app-atleta .dash-tool i {font-size:24px;color:#4388ff}
+#app-atleta .dash-tool strong {font-size:15px}
+#app-atleta .dash-tool span {font-size:12px;color:var(--text3);line-height:1.4;overflow-wrap:anywhere}
+#app-atleta .dash-tool.has-injury i {color:#e9a23b}
+#app-atleta .dash-tool:focus-visible {outline:2px solid #4388ff}
+#app-atleta .dash-membership-card {margin-top:20px}
+@media(max-width:699px){
+ #app-atleta {min-width:0;max-width:100%;width:100%}
+ #app-atleta > .topbar {padding:12px 16px;gap:8px;min-width:0}
+ #app-atleta .topbar-brand {min-width:0;gap:10px}
+ #app-atleta .topbar-brand > div:last-child {min-width:0}
+ #app-atleta .brand-name {font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #app-atleta .topbar-actions {gap:5px;flex-shrink:0}
+ #app-atleta .topbar-actions .icon-btn {width:36px;height:36px;min-width:36px;padding:0}
+ #app-atleta > .nav-tabs {position:fixed;top:auto;bottom:0;left:0;right:0;z-index:80;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:5px 8px calc(5px + env(safe-area-inset-bottom));overflow:visible;background:var(--surface,#14171d);border-top:1px solid var(--border);border-bottom:0;box-shadow:0 -6px 24px #0002}
+ #app-atleta > .nav-tabs .nav-tab {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;min-height:54px;padding:5px 2px;border:0;border-radius:10px;font-size:11px;line-height:1.2;white-space:nowrap}
+ #app-atleta > .nav-tabs .nav-tab i {font-size:22px;line-height:1}
+ #app-atleta > .nav-tabs .nav-tab.active {color:#4388ff;background:rgba(67,136,255,.09)}
+ #app-atleta > .nav-tabs [data-aview="tomorrow"],#app-atleta > .nav-tabs [data-aview="classes"],#app-atleta > .nav-tabs [data-aview="competitions"],#app-atleta > .nav-tabs [data-aview="hyrox-race"] {display:none}
+ #app-atleta > .nav-tabs.more-open [data-aview="tomorrow"],#app-atleta > .nav-tabs.more-open [data-aview="classes"],#app-atleta > .nav-tabs.more-open [data-aview="competitions"],#app-atleta > .nav-tabs.more-open [data-aview="hyrox-race"] {display:flex;position:absolute;right:10px;width:190px;min-height:48px;flex-direction:row;justify-content:flex-start;padding:12px 16px;gap:12px;background:var(--surface,#14171d);border:1px solid var(--border);box-shadow:0 4px 12px #0003;font-size:14px}
+ #app-atleta > .nav-tabs.more-open [data-aview="tomorrow"] {bottom:calc(226px + env(safe-area-inset-bottom))}
+ #app-atleta > .nav-tabs.more-open [data-aview="classes"] {bottom:calc(174px + env(safe-area-inset-bottom))}
+ #app-atleta > .nav-tabs.more-open [data-aview="competitions"] {bottom:calc(122px + env(safe-area-inset-bottom))}
+ #app-atleta > .nav-tabs.more-open [data-aview="hyrox-race"] {bottom:calc(70px + env(safe-area-inset-bottom))}
+ #app-atleta > .main-content {min-width:0;padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ #app-atleta .view {min-width:0;padding:18px 16px 24px}
+ #app-atleta .dash-profile-card {padding:16px;gap:12px;margin-bottom:20px}
+ #app-atleta .dash-profile-info {min-width:0;flex:1}
+ #app-atleta .dash-name {font-size:18px;overflow-wrap:anywhere}
+ #app-atleta .dash-email {font-size:12px;overflow-wrap:anywhere}
+ #app-atleta .dash-avatar {width:60px;height:60px;flex-shrink:0}
+ #app-atleta .dash-edit-btn {flex-shrink:0}
+ #app-atleta .dash-section-title {font-size:17px;margin:18px 0 12px}
+ #app-atleta .podium-cards {gap:8px}
+ #app-atleta .podium-card {padding:12px 4px;min-width:0;background:var(--surface2);border-color:var(--border)}
+ #app-atleta .podium-count {font-size:28px}
+ #app-atleta .podium-label {font-size:11px}
+ #app-atleta .dash-score-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;padding:12px;font-size:12px}
+ #app-atleta .dash-score-val {overflow-wrap:anywhere;max-width:110px;text-align:right}
+ #app-atleta .dash-mem-status {white-space:normal;max-width:100%;line-height:1.4}
+ #app-atleta .score-input {min-width:0;font-size:16px}
+}

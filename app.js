@@ -787,7 +787,7 @@ async function renderProjLeaderboard() {
       <span class="proj-lb-medal">${medals[i]}</span>
       ${avatarHTML}
       <span class="proj-lb-name">${escHtml(name)}</span>
-      <span class="proj-lb-score">${escHtml(s.score)}</span>`;
+      <span class="proj-lb-score">${escHtml(s.completed ? "Completado" : (s.score || "Sin score"))}</span>`;
     lbEl.appendChild(row);
   });
 }
@@ -978,6 +978,7 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
   }
 
   dashEl.innerHTML = `
+    <div class="dash-kicker">HUB MIND / ATHLETE 360</div>
     <div class="dash-profile-card">
       <div class="dash-avatar">${avatarHTML}</div>
       <div class="dash-profile-info">
@@ -986,8 +987,9 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
       </div>
       <button class="dash-edit-btn" id="dash-edit-profile"><i class="ti ti-pencil"></i></button>
     </div>
-    ${membershipHTML}
-
+    <div class="dash-section-title">Mi rendimiento</div>
+    <div class="dash-athlete-tools" id="dash-athlete-tools"></div>
+    <div class="dash-section-title">Historial competitivo</div>
     <div class="podium-cards">
       <div class="podium-card gold">
         <div class="podium-medal">🥇</div>
@@ -1009,13 +1011,21 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
 
     <div class="dash-section-title">Scores recientes</div>
     <div class="dash-scores-list" id="dash-scores-list"></div>
+    ${membershipHTML}
   `;
 
-  const injuryPanel=document.createElement('section');injuryPanel.className='a360-panel';dashEl.insertBefore(injuryPanel,dashEl.querySelector('.podium-cards'));Athlete360.attach(injuryPanel,userId,name,await Athlete360.list([userId]).catch(()=>null),()=>renderAthleteDashboard());
-  // Edit profile button
   el('dash-edit-profile').addEventListener('click', () => showProfileModal());
-
-  const performanceButton=document.createElement('button');performanceButton.type='button';performanceButton.className='a360-btn';performanceButton.textContent='ATHLETE 360 · Perfil deportivo';performanceButton.onclick=()=>Athlete360.profile(userId,name);dashEl.insertBefore(performanceButton,el('dash-scores-list'));
+  const tools = el('dash-athlete-tools');
+  const tool = (icon,title,desc,action) => {
+    const b=document.createElement('button'); b.type='button'; b.className='dash-tool';
+    b.innerHTML='<i class="ti '+icon+'"></i><strong>'+escHtml(title)+'</strong><span>'+escHtml(desc)+'</span>';
+    b.onclick=action;tools.append(b);return b;
+  };
+  tool('ti-chart-line','Rendimiento','Scores y asistencia',()=>Athlete360.performance(userId,name));
+  tool('ti-target','Benchmarks','Récords personales',()=>Athlete360.benchmarks(userId,name));
+  tool('ti-user','Athlete 360','Perfil deportivo',()=>Athlete360.profile(userId,name));
+  const injury=tool('ti-heart-rate-monitor','Seguimiento','Consultar lesiones',()=>Athlete360.open(userId,name,()=>renderAthleteDashboard()));
+  Athlete360.list([userId]).then(rows=>{const count=rows.filter(r=>r.status==='active').length;injury.querySelector('span').textContent=count?count+' lesión'+(count===1?' activa':'es activas'):'Sin lesiones activas';injury.classList.toggle('has-injury',count>0);}).catch(()=>{});
   // Recent scores
   const scoresList = el('dash-scores-list');
   if (!recentScores.length) {
@@ -2342,10 +2352,18 @@ async function init() {
   });
 
   // Atleta nav tabs
+  const athleteNav = document.querySelector('#app-atleta > .nav-tabs');
+  const moreToggle = athleteNav.querySelector('.athlete-more-toggle');
+  const closeMore = () => { athleteNav.classList.remove('more-open'); moreToggle.setAttribute('aria-expanded','false'); };
+  moreToggle.onclick = () => { const open=athleteNav.classList.toggle('more-open'); moreToggle.setAttribute('aria-expanded',String(open)); };
+  document.addEventListener('click', e => { if (!athleteNav.contains(e.target)) closeMore(); });
+  document.addEventListener('keydown', e => { if(e.key==='Escape') closeMore(); });
   document.querySelectorAll('[data-aview]').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-aview]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
+      moreToggle.classList.toggle('active',['tomorrow','classes','competitions','hyrox-race'].includes(btn.dataset.aview));
+      closeMore();
       document.querySelectorAll('#app-atleta .view').forEach(s => s.classList.remove('active'));
       el(`aview-${btn.dataset.aview}`).classList.add('active');
       if (btn.dataset.aview === 'dashboard')   renderAthleteDashboard();
