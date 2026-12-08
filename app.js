@@ -1464,7 +1464,8 @@ async function renderCheckins() {
       if (p.scrollHeight > p.clientHeight && p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) scrolls.push([p,p.scrollTop]);
     }
     const pageY = window.scrollY;
-    const anchor = preserve && [...liveList.querySelectorAll('[data-checkin-anchor]')].find(n => n.getBoundingClientRect().bottom > 0);
+    const viewportTop = Math.max(0, scrolls[0]?.[0].getBoundingClientRect().top || 0);
+    const anchor = preserve && [...liveList.querySelectorAll('[data-checkin-anchor]')].find(n => n.getBoundingClientRect().bottom > viewportTop);
     const anchorId = anchor?.dataset.checkinAnchor, anchorTop = anchor?.getBoundingClientRect().top;
     const restore = () => {
       if (!preserve) return;
@@ -1798,7 +1799,7 @@ async function renderCheckins() {
   _checkinPollInterval = setInterval(async () => {
     if (state.view === 'checkins') {
       if (document.querySelector('dialog[open], .modal-overlay:not(.hidden)') || el('checkins-list').contains(document.activeElement)) return;
-      await load(el('checkins-date').value, el('checkins-search').value, true);
+      try { await load(el('checkins-date').value, el('checkins-search').value, true); } catch (e) { console.warn('Check-in refresh:', e); }
     }
   }, 15000);
 }
