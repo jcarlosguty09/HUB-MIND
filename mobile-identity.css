@@ -107,3 +107,15 @@
  #app-atleta .dash-mem-status {white-space:normal;max-width:100%;line-height:1.4}
  #app-atleta .score-input {min-width:0;font-size:16px}
 }
+
+@media(max-width:699px){
+ #app-atleta > .topbar {padding-top:calc(12px + env(safe-area-inset-top, 0px));}
+ #app-atleta > .nav-tabs .nav-tab:not(.active) {color:#8795aa}
+ #app-atleta > .nav-tabs.more-open::before {content:"";position:absolute;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));width:214px;height:216px;border-radius:16px;background:var(--surface,#14171d);border:1px solid var(--border);box-shadow:0 12px 36px #0006;pointer-events:none}
+ #app-atleta > .nav-tabs.more-open [data-aview="tomorrow"],#app-atleta > .nav-tabs.more-open [data-aview="classes"],#app-atleta > .nav-tabs.more-open [data-aview="competitions"],#app-atleta > .nav-tabs.more-open [data-aview="hyrox-race"] {right:14px;width:202px;border:0;box-shadow:none;background:transparent;color:var(--text,#e6eaf2);border-radius:8px}
+ #app-atleta .atleta-section-name {color:#8795aa}
+ #app-atleta .dash-tool span,#app-atleta .dash-email,#app-atleta .podium-label {color:#8795aa}
+}
+@media(max-width:699px) and (display-mode:standalone){
+ #app-atleta > .topbar {padding-top:calc(12px + max(env(safe-area-inset-top, 0px), 44px));}
+}
