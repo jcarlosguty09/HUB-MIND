@@ -137,3 +137,31 @@
  #app-atleta .topbar-actions.settings-open>button:not(.athlete-settings-toggle){display:flex}
 }
 @media(min-width:700px){#app-atleta .athlete-settings-toggle{display:none}}
+
+/* Admin/coach phone layout: keep actions separate from identity. */
+@media(max-width:699px){
+ #app.app:not(.hidden){height:100vh;height:100dvh;min-height:0;overflow:hidden}
+ #app > .topbar,#app > .nav-tabs{flex:0 0 auto;position:relative;top:auto}
+ #app > .main-content{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;padding-bottom:env(safe-area-inset-bottom)}
+ #app .class-card:has(>.a360-btn){display:grid;grid-template-columns:minmax(78px,auto) minmax(0,1fr) auto;gap:10px;padding:14px}
+ #app .class-info-col{min-width:0}
+ #app .class-type-badge{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:normal;line-height:1.35;text-align:center}
+ #app .class-status-col{min-width:0}
+ #app .class-status-label{font-size:11px;white-space:nowrap}
+ #app .class-card>.a360-btn{grid-column:1/-1;width:100%}
+ #app .member-head{display:flex;flex-wrap:wrap;gap:8px}
+ #app .member-head>.checkin-avatar{flex:0 0 auto}
+ #app .member-head>.member-info{flex:1 1 calc(100% - 65px);min-width:0}
+ #app .member-name{overflow-wrap:anywhere}
+ #app .member-head>.member-zk-edit{flex:1 1 120px;min-width:0;display:flex;gap:6px;align-items:center}
+ #app .member-zk-input{flex:1;min-width:0;width:100%;font-size:16px}
+ #app .member-zk-save,#app .member-membership-btn,#app .member-edit-btn{flex-shrink:0;min-width:44px;min-height:44px}
+ #app .member-card>.a360-btn{width:100%;margin:8px 0 0}
+ #app .class-card>.a360-btn,#app .member-card>.a360-btn,#view-reports button[data-export]{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);font:inherit;font-size:13px;font-weight:600;white-space:normal;text-align:center;cursor:pointer}
+ #view-reports button[data-export]{flex:1 1 140px}
+ #app .class-time-end,#app .class-status-past,#app .member-email,#app .member-v2-plan span,#app .member-v2-expiry small,#app .checkins-subtitle,#app .field-label{color:var(--text2)}
+ #view-reports{--text3:var(--text2)}
+}
+@media(max-width:699px) and (display-mode:standalone){
+ #app > .topbar{padding-top:calc(12px + max(env(safe-area-inset-top,0px),44px))}
+}
