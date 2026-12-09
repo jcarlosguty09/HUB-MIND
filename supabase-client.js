@@ -736,6 +736,15 @@ const MembershipEngineAPI = {
 
 // ---- MEMBERS (admin only) ----
 const MemberAPI = {
+  async updateEmail(userId,email) {
+    const res = await fetch(SUPABASE_URL+'/functions/v1/update-user-email',{
+      method:'POST',headers:{apikey:SUPABASE_ANON,Authorization:'Bearer '+Auth.getToken(),'Content-Type':'application/json'},
+      body:JSON.stringify({user_id:userId,email})
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok || data.email!==email) throw Error(data.message || 'Función de correo no disponible');
+    return data;
+  },
   async list() {
     try {
       const rows = await sbReq('GET', 'members_admin?select=*&order=role.asc,full_name.asc');
