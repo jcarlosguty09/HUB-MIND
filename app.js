@@ -5000,7 +5000,7 @@ function showEditMemberModal(m, onSaved) {
       <div class="field-group">
         <label class="field-label">Email</label>
         <input class="field-input" value="${escHtml(m.email || '')}" disabled style="opacity:.6;cursor:not-allowed" />
-        <span style="font-size:11px;color:var(--text3)">El email no se puede cambiar desde aquí</span>
+        ${state.role === "master_admin" && m.role !== "master_admin" ? `<button type="button" class="btn-secondary" id="em-change-email">Cambiar correo de acceso</button>` : `<span style="font-size:11px;color:var(--text3)">Correo de acceso protegido</span>`}
       </div>
 
       <div class="field-group">
@@ -5057,6 +5057,23 @@ function showEditMemberModal(m, onSaved) {
 
   modal.querySelector('#em-cancel').addEventListener('click', () => modal.remove());
   modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+
+  const emailBtn = modal.querySelector('#em-change-email');
+  if(emailBtn) emailBtn.onclick = async () => {
+    const value = prompt('Nuevo correo de acceso:', m.email || '');
+    if(value === null) return;
+    const email = value.trim().toLowerCase();
+    if(!email || email === (m.email || '').toLowerCase()) return;
+    if(!confirm('Cambiar el correo de inicio de sesión a '+email+'?')) return;
+    emailBtn.disabled = true;
+    try {
+      await MemberAPI.updateEmail(m.id,email);
+      ProfileAPI.clearCache(); AthleteAPI.clearCache();
+      modal.remove(); showToast('Correo actualizado');
+      if(onSaved) onSaved();
+    } catch(e) { showErr(e.message || 'No se pudo cambiar el correo'); }
+    finally { emailBtn.disabled = false; }
+  };
 
   // Activar / desactivar
   modal.querySelector('#em-toggle').addEventListener('click', async () => {
