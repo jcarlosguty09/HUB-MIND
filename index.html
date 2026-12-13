@@ -363,6 +363,7 @@
 
 <link rel="stylesheet" href="/competition.css">
 <style>.booking-controls{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.booking-slot{border:1px solid var(--border);background:var(--surface);padding:16px;border-radius:12px;margin:12px 0}.booking-slot button{margin:6px 6px 0 0}.booking-slot p{margin:8px 0}</style>
+<style>#projection .proj-body{min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}#projection .proj-wod-panel{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;padding:12px 20px;max-height:none}#projection .proj-display-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-shrink:0;margin-bottom:10px}#projection .proj-display-tools button{background:#171e2a;color:#f0f4ff;border:1px solid #42516a;border-radius:6px;padding:7px 10px;font:600 14px inherit;cursor:pointer}#projection .proj-display-tools button[aria-pressed=true],#projection .proj-display-tools button:focus-visible{outline:2px solid #60a5fa}#projection .proj-wod-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}#projection .proj-wod-text{line-height:1.3;white-space:pre-wrap}#projection .proj-wod-label{margin:0 8px 0 0;color:#aabbd2}#projection.proj-wod-full .proj-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}#projection.proj-wod-full .proj-timer-panel{display:none}@media(max-width:767px){#projection .proj-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}#projection .proj-timer-panel{min-height:0;padding:8px;gap:8px}}</style>
 </head>
 <body data-theme="dark">
 
@@ -1082,12 +1083,12 @@
     </div>
     <div class="proj-body">
       <div class="proj-wod-panel">
-        <div class="proj-wod-label">WOD</div>
+        <div class="proj-display-tools"><span class="proj-wod-label">WOD</span><button type="button" data-tv="up" aria-label="Subir">↑</button><button type="button" data-tv="down" aria-label="Bajar">↓</button><button type="button" data-tv="minus" aria-label="Reducir letra">A−</button><button type="button" data-tv="plus" aria-label="Aumentar letra">A+</button><button type="button" data-tv="auto" aria-pressed="true">AUTO</button><button type="button" data-tv="full" aria-pressed="false">WOD completo</button></div><div class="proj-wod-scroll">
         <div class="proj-wod-text" id="proj-wod-text"></div>
         <div class="proj-lb-section">
           <div class="proj-lb-title"><span>🏆</span> Top Scores</div>
           <div class="proj-leaderboard" id="proj-leaderboard"></div>
-        </div>
+        </div></div>
       </div>
       <div class="proj-timer-panel">
         <div class="proj-timer-mode-label" id="proj-timer-mode-label">Cronómetro</div>
@@ -1178,5 +1179,6 @@
   <script src="/instagram-inbox.js?v=unified-v1"></script>
 
 <!-- Membership Engine V2 deploy refresh: 2026-10-02 -->
+<script>(()=>{const p=document.getElementById('projection'),t=document.getElementById('proj-wod-text'),s=p.querySelector('.proj-wod-scroll'),bar=p.querySelector('.proj-display-tools');let auto=true,size=22;function fit(){if(p.classList.contains('hidden'))return;if(auto){size= Math.max(18,Math.min(42,Math.round(s.clientWidth/28)));t.style.fontSize=size+'px';while(size>18&&t.scrollHeight>s.clientHeight){t.style.fontSize=(--size)+'px';}}else t.style.fontSize=size+'px';bar.querySelector('[data-tv=auto]').setAttribute('aria-pressed',String(auto));}bar.addEventListener('click',e=>{const b=e.target.closest('[data-tv]');if(!b)return;switch(b.dataset.tv){case 'up':s.scrollBy(0,-s.clientHeight*.75);break;case 'down':s.scrollBy(0,s.clientHeight*.75);break;case 'minus':auto=false;size=Math.max(14,size-2);break;case 'plus':auto=false;size=Math.min(64,size+2);break;case 'auto':auto=true;s.scrollTop=0;break;case 'full':{const full=p.classList.toggle('proj-wod-full');b.setAttribute('aria-pressed',String(full));b.textContent=full?'Cronómetro':'WOD completo';break;}}fit();});new MutationObserver(()=>{s.scrollTop=0;fit();}).observe(t,{childList:true,characterData:true,subtree:true});new MutationObserver(()=>{if(!p.classList.contains('hidden')){s.scrollTop=0;fit();}}).observe(p,{attributes:true,attributeFilter:['class']});if(window.ResizeObserver)new ResizeObserver(fit).observe(s);window.addEventListener('resize',fit);})();</script>
 </body>
 </html>
