@@ -4,10 +4,11 @@ Do not merge this draft or execute the migrations on production until the read-o
 
 ## Deployment order
 1. Run `supabase/audits/20261220_attendance_booking_preflight_READ_ONLY.sql` on the current project. Check function definitions against the 9 Dec snapshot, regular class duplicates (must be zero), check-in RLS, and class schedule mapping.
-2. In an isolated Supabase test environment with representative RLS and membership fixtures, run the foundation then engine migration. Check any duplicate/invalid links before retrying. Both migrations are transactional.
-3. Test the PR preview with a test athlete and the staging Supabase connection. Do not merge a frontend requiring new RPCs until production migrations have been verified.
-4. Approve Open Box credit policy. This draft counts Open Box as an attended session that consumes one class for a class pack, just like Strength Lab. Weekly frequency and unlimited plans keep existing behavior; exhausted/no active membership is a visible warning, not a negative balance.
-5. Apply to production only after a backup, review, and explicit approval; then merge frontend. Repeat smoke tests. Never remove the biometric daily index to resolve a failure.
+2. Production preflight found one historical duplicate HYROX identity with no ledger movements. Archive and reconcile only the explicitly verified duplicate before creating the unique index. The live generic INSERT policy grants public access and table INSERT is granted to anon/authenticated. Confirm the actual ZK ingestion principal before tightening that policy; do not inadvertently disable the reader. The draft revokes direct DELETE from anon/authenticated because the app uses the refund-aware RPC.
+3. In an isolated Supabase test environment with representative RLS and membership fixtures, run the foundation then engine migration. Check any duplicate/invalid links before retrying. Both migrations are transactional.
+4. Test the PR preview with a test athlete and the staging Supabase connection. Do not merge a frontend requiring new RPCs until production migrations have been verified.
+5. Approve Open Box credit policy. This draft counts Open Box as an attended session that consumes one class for a class pack, just like Strength Lab. Weekly frequency and unlimited plans keep existing behavior; exhausted/no active membership is a visible warning, not a negative balance.
+6. Apply to production only after a backup, review, and explicit approval; then merge frontend. Repeat smoke tests. Never remove the biometric daily index to resolve a failure.
 
 ## Acceptance cases
 
@@ -27,6 +28,7 @@ Do not merge this draft or execute the migrations on production until the read-o
 | Unlimited / weekly frequency | Record attendance, no package ledger debit |
 | Empty class pack / no active membership | Staff sees warning; no negative balance |
 | Admin deletes booked attendance | Refund exactly once if debited; booking reopens confirmed; audit entry |
+| Direct DELETE via authenticated or anon table REST | Denied; staff must use delete_checkin_v23 RPC |
 | Coach sees active injury on roster before marking attended | Same Athlete360 injury record and permissions |
 | Report and CSV, Athlete360 | Confirmed classes counted once per session, unique days remain distinct; pending scans excluded from attendance reports |
 | Cross-organization or nonstaff confirmation | Denied |
