@@ -59,7 +59,7 @@
           const until = untilDate.toISOString().slice(0,10) + 'T00:00:00-06:00';
           for (let offset = 0; ; offset += 1000) {
             const rows = await sbReq('GET',
-              'checkins?select=id,timestamp,user_id,assigned_class_id,is_manual' +
+              'checkins?select=id,timestamp,user_id,assigned_class_id,is_manual,manual_name,booking_id,booking_session_id,booking_service,booking_starts_at,attendance_credit_result&attendance_pending=eq.false' +
               '&timestamp=gte.' + encodeURIComponent(from) +
               '&timestamp=lt.' + encodeURIComponent(until) +
               '&order=timestamp.asc,id.asc&limit=1000&offset=' + offset);
@@ -86,8 +86,8 @@
             return matches.length ? (planNames[matches[0].plan_id] || 'Plan no encontrado') : 'Sin membresía identificada';
           };
           saveCSV('hubmind_asistencias_' + start + '_' + end + '.csv',
-            ['checkin_id','fecha_hora','user_id','miembro','tipo_membresia','clase_id','manual'],
-            records.map(c => [c.id,c.timestamp,c.user_id,names[c.user_id] || '',membershipAt(c),c.assigned_class_id,c.is_manual]));
+            ['checkin_id','fecha_hora','user_id','miembro','tipo_membresia','clase_id','manual','reserva_id','sesion_id','servicio_reservado','hora_sesion','resultado_credito'],
+            records.map(c => [c.id,c.timestamp,c.user_id,names[c.user_id] || c.manual_name || '',membershipAt(c),c.assigned_class_id,c.is_manual,c.booking_id,c.booking_session_id,c.booking_service,c.booking_starts_at,c.attendance_credit_result?.action || '']));
         } else {
           const [members, plans, memberships, ledger] = await Promise.all([
             MembershipExcel.all('members_admin?select=*&order=full_name.asc'),

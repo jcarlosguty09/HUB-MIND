@@ -41,7 +41,7 @@ window.BookingUI = (() => {
   const service={value:'openbox'};const tabs=node('div',null,controls);tabs.className='bk-tabs';for(const [v,t] of [['openbox','Open Box'],['strength','Strength Lab']]){const b=button(tabs,t,()=>{service.value=v;for(const x of tabs.children)x.setAttribute('aria-pressed',String(x===b));load();});b.setAttribute('aria-pressed',String(v===service.value));}
   const status=node('p','',root);status.setAttribute('role','status');status.className='bk-status';
   const list=node('div',null,root);list.className='bk-grid';
-  if(staff)button(controls,'Editar horarios',async()=>{try{const org=await rpc('current_organization_id');const schedules=await rpc('booking_staff_schedules',{p_org:org});list.replaceChildren();for(const s of schedules.filter(x=>x.service===service.value)){const row=node('article',null,list);row.className='booking-slot';node('h3',['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][s.weekday]+' · '+s.start_time.slice(0,5),row);const start=node('input',null,row);start.type='time';start.value=s.start_time.slice(0,5);const end=node('input',null,row);end.type='time';end.value=s.end_time.slice(0,5);const enabled=node('input',null,row);enabled.type='checkbox';enabled.checked=s.enabled;node('span',' Habilitado ',row);button(row,'Guardar',async()=>{try{await rpc('booking_edit_schedule',{p_id:s.id,p_start:start.value,p_end:end.value,p_enabled:enabled.checked});status.textContent='Horario guardado. Las sesiones existentes conservan su horario.';}catch(e){status.textContent=e.message;}});}button(list,'Volver a reservas',load);}catch(e){status.textContent=e.message;}});let generation=0;let busy=false;
+  if(staff)button(controls,'Editar horarios',async()=>{try{const org=await rpc('current_organization_id');const schedules=await rpc('booking_staff_schedules',{p_org:org});list.replaceChildren();for(const s of schedules.filter(x=>x.service===service.value)){const row=node('article',null,list);row.className='booking-slot';node('h3',['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][s.weekday]+' · '+s.start_time.slice(0,5),row);const start=node('input',null,row);start.type='time';start.value=s.start_time.slice(0,5);const end=node('input',null,row);end.type='time';end.value=s.end_time.slice(0,5);const enabled=node('input',null,row);enabled.type='checkbox';enabled.checked=s.enabled;node('span',' Habilitado ',row);button(row,'Guardar',async()=>{try{await rpc('booking_edit_schedule',{p_id:s.id,p_start:start.value,p_end:end.value,p_enabled:enabled.checked});status.textContent='Horario guardado. Las sesiones existentes conservan su horario.';}catch(e){status.textContent=e.message;}});}button(list,'Volver a reservas',load);}catch(e){status.textContent=e.message;}});let generation=0;let busy=false;const expandedRosters=new Set();
   async function load(){
    const g=++generation;list.replaceChildren();status.textContent='Cargando…';
    try{
@@ -62,7 +62,39 @@ window.BookingUI = (() => {
       if(s.service==='strength'){const b=button(actions,'Agregar visitante',()=>{modal(root,'Agregar visitante',[{label:'Nombre del visitante'},{label:'Aplicación (TotalPass, Fitpass, etc.)'}],([name,channel])=>run(()=>rpc('booking_reserve',{p_session:s.session_id,p_guest_name:name,p_guest_channel:channel})));});b.disabled=s.blocked||s.external_available<=0||remaining<=0||remaining>86400000;}
       button(actions,'Editar cupo',()=>{const fields=[{label:'Capacidad total',type:'number',min:1,max:s.service==='openbox'?7:5,value:s.capacity}];if(s.service==='strength')fields.push({label:'Plazas externas (0–2)',type:'number',min:0,max:2,value:2});modal(root,'Editar capacidad',fields,([cap,quota='0'])=>run(()=>rpc('booking_capacity',{p_session:s.session_id,p_capacity:Number(cap),p_external:Number(quota)})));});
       button(actions,s.blocked?'Desbloquear':'Bloquear',()=>run(()=>rpc('booking_block',{p_session:s.session_id,p_blocked:!s.blocked}))); 
-      button(actions,'Ver reservas',async()=>{try{const roster=await rpc('booking_roster_named',{p_session:s.session_id});let box=card.querySelector('.bk-roster');if(box){box.remove();return;}box=node('div',null,card);box.className='bk-roster';node('h4','Reservas · '+roster.filter(b=>b.status!=='cancelled').length+'/'+s.capacity,box);if(!roster.length)node('p','Sin reservas',box);for(const b of roster){const row=node('div',null,box);node('p',b.display_name+' · '+(b.guest_channel||'Socio')+' · '+b.status,row);if(b.status==='confirmed'){for(const [v,t] of [['cancelled','Cancelar'],['attended','Asistió'],['no_show','No-show']]){const a=button(row,t,()=>run(()=>rpc('booking_set_status',{p_booking:b.id,p_status:v})));a.disabled=v==='attended'?remaining>0:v==='no_show'?new Date(s.ends_at)>Date.now():false;}}}}catch(e){status.textContent=e.message;}});
+      async function showRoster(){
+       try{
+        const roster=await rpc('booking_roster_attendance',{p_session:s.session_id});
+        if(!card.isConnected||!expandedRosters.has(s.session_id))return;
+        const ids=[...new Set(roster.filter(b=>b.status!=='cancelled'&&b.user_id).map(b=>b.user_id))];
+        const injuries=window.Athlete360?await Athlete360.list(ids).catch(()=>null):null;
+        if(!card.isConnected||!expandedRosters.has(s.session_id))return;
+        card.querySelector('.bk-roster')?.remove();
+        const box=node('div',null,card);box.className='bk-roster';node('h4','Reservas · '+roster.filter(b=>b.status!=='cancelled').length+'/'+s.capacity,box);
+        if(!roster.length)node('p','Sin reservas',box);
+        const labels={confirmed:'Confirmada',attended:'Asistió',cancelled:'Cancelada',no_show:'No asistió'};
+        for(const b of roster){
+         const row=node('div',null,box);
+         node('p',b.display_name+' · '+(b.guest_channel||'Socio')+' · '+(labels[b.status]||b.status),row);
+         if(b.status==='attended'){
+          const msg=b.checkin_id
+           ? b.credit_action==='credit_consumed'?'Check-in vinculado · 1 clase consumida'
+             : b.credit_reason==='class_pack_empty'?'Check-in vinculado · sin créditos disponibles'
+             : b.credit_action==='warning'?'Check-in vinculado · revisar membresía'
+             : b.credit_action==='already_processed'?'Check-in vinculado · crédito ya registrado':'Check-in vinculado'
+           :'Asistencia anterior sin check-in vinculado';
+          node('p',msg,row);
+         }
+         if(b.user_id&&b.status!=='cancelled'&&window.Athlete360)Athlete360.attach(row,b.user_id,b.display_name,injuries,showRoster);
+         if(b.status==='confirmed'){for(const [v,t] of [['cancelled','Cancelar'],['attended','Asistió'],['no_show','No-show']]){
+          const a=button(row,t,()=>run(()=>rpc('booking_set_status',{p_booking:b.id,p_status:v})));
+          a.disabled=v==='attended'?new Date(s.starts_at)>Date.now():v==='no_show'?new Date(s.ends_at)>Date.now():false;
+         }}
+        }
+       }catch(e){status.textContent=e.message||'No se pudo consultar la lista';}
+      }
+      button(actions,'Ver reservas',()=>{if(expandedRosters.has(s.session_id)){expandedRosters.delete(s.session_id);card.querySelector('.bk-roster')?.remove();}else{expandedRosters.add(s.session_id);showRoster();}});
+      if(expandedRosters.has(s.session_id))showRoster();
      }
     }
    }catch(e){if(g===generation)status.textContent=e.message||'Reservas no disponibles';}

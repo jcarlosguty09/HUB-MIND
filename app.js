@@ -1498,7 +1498,7 @@ async function renderCheckins() {
       if (!q) return true;
       const profile = r.user_id ? profiles[r.user_id] : null;
       const name = r.is_manual
-        ? (r.manual_name || 'Visita')
+        ? (r.manual_name || profile?.full_name || nameMap[r.user_id]?.name || 'Visita')
         : (profile?.full_name || nameMap[r.user_id]?.name || `ZK#${r.zk_user_id || ''}`);
       return String(name).toLowerCase().includes(q);
     });
@@ -1512,7 +1512,7 @@ async function renderCheckins() {
 
     // KPIs de calidad de lista.
     const total = rows.length;
-    const assigned = rows.filter(r => r.assigned_class_id).length;
+    const assigned = rows.filter(r => r.assigned_class_id || r.booking_session_id).length;
     const unassigned = total - assigned;
     const coverage = total ? Math.round((assigned / total) * 100) : 0;
     el('checkins-stats').innerHTML = `
@@ -1538,7 +1538,7 @@ async function renderCheckins() {
     function renderCheckinCard(row) {
       const profile = row.user_id ? profiles[row.user_id] : null;
       const name = row.is_manual
-        ? (row.manual_name || 'Visita')
+        ? (row.manual_name || profile?.full_name || nameMap[row.user_id]?.name || 'Visita')
         : (profile?.full_name || nameMap[row.user_id]?.name || `ZK#${row.zk_user_id}`);
       const avatar = profile?.avatar_url || nameMap[row.user_id]?.avatar;
       const initials = ProfileAPI.getInitials(profile?.full_name || name, '');
@@ -1558,10 +1558,18 @@ async function renderCheckins() {
       }).join('');
 
       const assigner = row.assigned_class_by ? profiles[row.assigned_class_by] : null;
-      const auditLine = canAudit && row.assigned_class_id
+      const auditLine = canAudit && (row.assigned_class_id || row.booking_session_id)
         ? `<div style="font-size:11px;color:var(--text3);margin-top:6px"><i class="ti ti-clipboard-check"></i> Lista: ${escHtml(assigner?.full_name || (row.assigned_class_by ? 'Usuario' : 'registro previo'))}${row.assigned_class_at ? ` · ${new Date(row.assigned_class_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'})}` : ''}</div>`
         : '';
 
+      const bookingLabel = row.booking_service === 'strength' ? 'Strength Lab' : row.booking_service === 'openbox' ? 'Open Box' : 'Reserva';
+      const bookingTime = row.booking_starts_at ? new Date(row.booking_starts_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'}) : '';
+      const credit = row.attendance_credit_result || {};
+      const creditLabel = credit.action === 'credit_consumed' ? '1 clase consumida' :
+        credit.action === 'already_processed' ? 'Crédito ya registrado' :
+        credit.reason === 'class_pack_empty' ? 'Sin clases disponibles · revisar membresía' :
+        credit.reason === 'no_active_membership' ? 'Sin membresía vigente · revisar' :
+        credit.action === 'warning' ? 'Revisar membresía' : '';
       const card = document.createElement('div');
       card.dataset.checkinAnchor = row.id;
       card.className = `checkin-card${isUnknown ? ' checkin-unknown' : ''}`;
@@ -1569,26 +1577,27 @@ async function renderCheckins() {
         <div class="checkin-top">
           <div class="checkin-avatar">${avatarHTML}</div>
           <div class="checkin-info">
-            <div class="checkin-name">${escHtml(name)}${isUnknown ? ' <span class="checkin-badge-unknown">Sin vincular</span>' : ''}</div>
+            <div class="checkin-name">${escHtml(name)}${isUnknown ? (row.booking_id ? ' <span class="checkin-badge-unknown">Visitante</span>' : ' <span class="checkin-badge-unknown">Sin vincular</span>') : ''}</div>
             <div class="checkin-meta">
               <span><i class="ti ${row.is_manual ? 'ti-user-plus' : typeIcon}"></i> ${row.is_manual ? 'Manual' : (row.verify_type || 'face')}</span>
               ${row.is_manual ? (row.manual_phone ? `<span>${escHtml(row.manual_phone)}</span>` : '') : `<span>ZK#${row.zk_user_id}</span>`}
             </div>
             ${auditLine}
+            ${creditLabel ? `<div style="font-size:12px;margin-top:4px;color:${credit.action === 'warning' ? '#d97706' : 'var(--text2)'}">${escHtml(creditLabel)}</div>` : ''}
           </div>
           <div class="checkin-time">${time}</div>
           ${canDelete ? `<button class="checkin-delete-btn" data-checkin="${row.id}" title="Eliminar check-in"><i class="ti ti-trash"></i></button>` : ''}
         </div>
         <div class="checkin-class-row">
           <i class="ti ti-clock-hour-4"></i>
-          <select class="checkin-class-select" data-checkin="${row.id}" ${canAssign ? '' : 'disabled'}>
-            <option value="">Sin clase asignada</option>
+          ${row.booking_id ? `<span>Reserva · ${escHtml(bookingLabel)} · ${escHtml(bookingTime)}</span>` : `<select class="checkin-class-select" data-checkin="${row.id}" ${canAssign ? '' : 'disabled'}>
+            <option value="" ${row.assigned_class_id ? 'disabled' : ''}>Sin clase asignada</option>
             ${classOptions}
-          </select>
+          </select>`}
         </div>`;
 
       if(row.user_id && window.Athlete360) {try{Athlete360.attach(card,row.user_id,name,injuryRows,()=>load(date,search));}catch(e){console.warn('Seguimiento:',e);}}
-      if (isUnknown) {
+      if (isUnknown && row.zk_user_id) {
         card.querySelector('.checkin-top')?.addEventListener('click', () => showLinkModal(row.zk_user_id, listEl, date, search, load));
       }
 
@@ -1613,15 +1622,37 @@ async function renderCheckins() {
       if (classSelect && canAssign) {
         classSelect.addEventListener('change', async (e) => {
           e.target.disabled = true;
-          const ok = await CheckinAPI.assignClass(row.id, e.target.value || null);
-          if (ok) {
-            showToast(e.target.value ? '✓ Asistencia asignada a clase' : '✓ Asignación retirada');
+          try {
+            await CheckinAPI.assignClass(row.id, e.target.value || null);
+            showToast('✓ Asistencia asignada a clase');
             await load(date, search);
-          } else {
+          } catch (err) {
+            e.target.value = row.assigned_class_id || '';
             e.target.disabled = false;
-            showToast('Error al asignar clase');
+            showToast(err.message || 'Error al asignar clase');
           }
         });
+      }
+      if (canAssign && row.user_id && (row.assigned_class_id || row.booking_session_id)) {
+        const extra = dayClasses.filter(c => String(c.id) !== String(row.assigned_class_id || ''));
+        if (extra.length) {
+          const add = document.createElement('button'); add.type='button'; add.className='a360-btn'; add.textContent='Añadir otra clase';
+          card.append(add);
+          add.onclick=()=>{
+            add.remove();
+            const controls=document.createElement('div'); controls.className='checkin-class-row';
+            const select=document.createElement('select'); select.className='checkin-class-select'; select.setAttribute('aria-label','Otra clase');
+            const empty=new Option('Selecciona otra clase','');select.add(empty);
+            extra.forEach(c=>select.add(new Option(fmtTime(c.start_time)+' · '+(CLASS_TYPE_INFO[c.class_type]?.label||c.class_type),c.id)));
+            const save=document.createElement('button');save.type='button';save.className='a360-btn';save.textContent='Registrar';
+            controls.append(select,save);card.append(controls);
+            save.onclick=async()=>{
+              if(!select.value)return;save.disabled=true;select.disabled=true;
+              try {await CheckinAPI.addClass(row.id,select.value);showToast('✓ Asistencia registrada');await load(date,search);}
+              catch(err){showToast(err.message||'No se pudo registrar la clase');save.disabled=false;select.disabled=false;}
+            };
+          };
+        }
       }
       return card;
     }
@@ -1646,7 +1677,7 @@ async function renderCheckins() {
     }
 
     // Pendientes arriba: hace evidente si el coach todavía no terminó de pasar lista.
-    const pendingRows = filtered.filter(r => !r.assigned_class_id);
+    const pendingRows = filtered.filter(r => !r.assigned_class_id && !r.booking_session_id);
     if (pendingRows.length) {
       addGroup('Pendientes por asignar', 'Check-ins que todavía no pertenecen a una clase', pendingRows, true);
     }
@@ -1665,6 +1696,19 @@ async function renderCheckins() {
       }
       addGroup(`${fmtTime(c.start_time)} · ${escHtml(info.label)}`, subtitle, groupRows, false, c);
     });
+
+    // Booking slots without a corresponding class_schedule row still appear
+    // as their own confirmed class, never as a pending arrival.
+    const bookedGroups = new Map();
+    filtered.filter(r => r.booking_session_id && !r.assigned_class_id).forEach(r => {
+      const group = bookedGroups.get(r.booking_session_id) || [];
+      group.push(r); bookedGroups.set(r.booking_session_id,group);
+    });
+    for (const group of bookedGroups.values()) {
+      const r=group[0], svc=r.booking_service==='strength'?'Strength Lab':r.booking_service==='openbox'?'Open Box':'Reserva';
+      const hour=r.booking_starts_at?new Date(r.booking_starts_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'}):'';
+      addGroup(escHtml(hour+' · '+svc),'Asistencias confirmadas desde Reservas',group);
+    }
 
     // Compatibilidad: si existe un assigned_class_id que ya no está en el horario actual.
     const orphanRows = filtered.filter(r => r.assigned_class_id && !scheduleMap[String(r.assigned_class_id)]);
@@ -1759,7 +1803,7 @@ async function renderCheckins() {
       const yaVino = await CheckinAPI.hasCheckinToday(manualAthlete.id);
       if (yaVino) {
         btn.innerHTML = '<i class="ti ti-check"></i> Registrar'; btn.disabled = false;
-        errEl.textContent = `${manualAthlete.name} ya tiene check-in hoy`;
+        errEl.textContent = `${manualAthlete.name} ya registró su llegada. Abre su tarjeta y usa Añadir otra clase.`;
         errEl.classList.remove('hidden');
         return;
       }
