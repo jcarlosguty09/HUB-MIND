@@ -88,7 +88,7 @@ window.BookingUI = (() => {
          if(b.user_id&&b.status!=='cancelled'&&window.Athlete360)Athlete360.attach(row,b.user_id,b.display_name,injuries,showRoster);
          if(b.status==='confirmed'){for(const [v,t] of [['cancelled','Cancelar'],['attended','Asistió'],['no_show','No-show']]){
           const a=button(row,t,()=>run(()=>rpc('booking_set_status',{p_booking:b.id,p_status:v})));
-          a.disabled=v==='attended'?remaining>0:v==='no_show'?new Date(s.ends_at)>Date.now():false;
+          a.disabled=v==='attended'?new Date(s.starts_at)>Date.now():v==='no_show'?new Date(s.ends_at)>Date.now():false;
          }}
         }
        }catch(e){status.textContent=e.message||'No se pudo consultar la lista';}
