@@ -689,6 +689,13 @@ begin
 end;
 $function$;
 
+-- The live preflight confirmed that anon and authenticated currently have
+-- table-level DELETE. The browser uses delete_checkin_v23, not direct DELETE.
+-- Require that audited/refunding path for staff and keep service-role maintenance.
+revoke delete on table public.checkins from public,anon,authenticated;
+revoke all on function public.delete_checkin_v23(uuid) from public,anon,authenticated;
+grant execute on function public.delete_checkin_v23(uuid) to authenticated;
+
 -- Trigger on a new attendance or first assignment, never on a mere reserve.
 -- UPDATE OF avoids recursing when storing the returned credit result.
 drop trigger if exists trg_process_membership_checkin on public.checkins;
