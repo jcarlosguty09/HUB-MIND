@@ -10,6 +10,8 @@
     poller: null,
     mounted: false,
     activeMessages: [],
+    renderedConversationId: null,
+    messageRequest: 0,
     serviceWindowOpen: false,
     serviceWindowUntil: null,
     templates: [],
@@ -178,12 +180,18 @@
     panel.classList.toggle('visible', !WA.serviceWindowOpen);
     if (WA.serviceWindowOpen) return;
 
+    const selected = select.value;
     const approved = WA.templates.filter(t => t.status === 'approved' && t.is_active !== false);
     const pending = WA.templates.filter(t => t.status !== 'approved' && t.is_active !== false);
     select.innerHTML = '<option value="">Selecciona una plantilla...</option>' +
       approved.map(t => '<option value="' + esc(t.id) + '">' + esc(t.display_name || t.name) + '</option>').join('') +
       pending.map(t => '<option value="' + esc(t.id) + '" disabled>' + esc(t.display_name || t.name) + ' · ' + esc(t.status) + '</option>').join('');
     select.disabled = approved.length === 0;
+    if (approved.some(t => t.id === selected)) {
+      select.value = selected;
+      updateTemplatePreview();
+      return;
+    }
     send.disabled = true;
     preview.textContent = approved.length ? 'Selecciona una plantilla para ver la vista previa.' : 'No hay plantillas aprobadas todavía. Las plantillas en revisión se habilitarán cuando Meta las apruebe.';
   }
@@ -314,7 +322,7 @@
           <div id="wa-chat-empty" class="wa-state"><div><i class="ti ti-message-circle"></i>Selecciona una conversación</div></div>
           <div id="wa-chat-content" style="display:none;min-height:0;height:100%;flex-direction:column">
             <div class="wa-chat-head">
-              <button class="icon-btn wa-mobile-back" id="wa-back"><i class="ti ti-chevron-left"></i></button>
+              <button class="icon-btn wa-mobile-back" id="wa-back" aria-label="Volver a conversaciones"><i class="ti ti-chevron-left"></i></button>
               <div class="wa-avatar" id="wa-chat-avatar">?</div>
               <div class="wa-chat-identity"><div class="wa-chat-name" id="wa-chat-name"></div><div class="wa-chat-phone" id="wa-chat-phone"></div></div>
               <div id="wa-window-status" class="wa-window-status closed"><i class="ti ti-clock-x"></i> Ventana 24 h cerrada</div>
@@ -331,7 +339,7 @@
             <div class="wa-compose">
               <div class="wa-compose-box">
                 <input class="wa-compose-input" value="" placeholder="Escribe un mensaje..." autocomplete="off"><button type="button" class="secondary-btn wa-image-picker" title="Adjuntar fotografía JPG" aria-label="Adjuntar fotografía JPG"><i class="ti ti-photo-plus" aria-hidden="true"></i><span>Foto</span></button><input type="file" class="wa-image-input" accept="image/jpeg" hidden>
-                <button class="save-btn" title="Enviar mensaje"><i class="ti ti-send"></i></button>
+                <button class="save-btn" title="Enviar mensaje" aria-label="Enviar mensaje"><i class="ti ti-send"></i></button>
               </div>
               <div class="wa-compose-note">Enter para enviar · Los mensajes salen desde el WhatsApp de Hub Mind.</div>
             </div>
@@ -412,12 +420,10 @@
   }
 
   async function refreshQuietly() {
-    const before = WA.conversations.find(c => c.id === WA.activeId)?.last_message_at;
     WA.conversations = await listConversations();
     filter($('wa-search')?.value || '');
     await refreshBadge();
-    const after = WA.conversations.find(c => c.id === WA.activeId)?.last_message_at;
-    if (WA.activeId) await renderActiveMessages(after !== before);
+    if (WA.activeId) await renderActiveMessages(false);
   }
 
   function filter(query) {
@@ -455,7 +461,11 @@
   async function selectConversation(id) {
     const conversation = WA.conversations.find(c => c.id === id);
     if (!conversation) return;
-    if (WA.activeId !== id) clearImages();
+    if (WA.activeId !== id) {
+      clearImages();
+      $('wa-template-select').value = '';
+    }
+    WA.renderedConversationId = null;
     WA.activeId = id;
     WA.activeConversation = conversation;
     WA.activeLead = null;
@@ -576,11 +586,23 @@
 
   async function renderActiveMessages(scrollBottom = true) {
     if (!WA.activeId) return;
-    const messages = await listMessages(WA.activeId);
-    WA.activeMessages = messages;
-    updateComposerWindow(messages);
+    const conversationId = WA.activeId;
+    const request = ++WA.messageRequest;
+    const messages = await listMessages(conversationId);
+    if (WA.activeId !== conversationId || request !== WA.messageRequest) return;
     const root = $('wa-messages');
     if (!root) return;
+    const sameConversation = WA.renderedConversationId === conversationId;
+    const unchanged = sameConversation && JSON.stringify(WA.activeMessages) === JSON.stringify(messages);
+    const wasNearBottom = root.scrollHeight - root.scrollTop - root.clientHeight < 80;
+    const previousScroll = root.scrollTop;
+    WA.activeMessages = messages;
+    WA.renderedConversationId = conversationId;
+    updateComposerWindow(messages);
+    if (unchanged) {
+      if (scrollBottom) root.scrollTop = root.scrollHeight;
+      return;
+    }
     if (!messages.length) {
       root.innerHTML = '<div class="wa-state"><div><i class="ti ti-message"></i>Esta conversación todavía no tiene mensajes</div></div>';
       return;
@@ -591,7 +613,10 @@
         <div class="wa-bubble-meta"><span>${esc(fmtDateTime(m.whatsapp_timestamp || m.created_at))}</span>${statusIndicator(m)}</div>
       </div>`).join('');
     messages.filter(isImage).forEach(m => { if (!imageUrls.has(m.id)) void loadImage(m.id, WA.activeId); });
-    if (scrollBottom) requestAnimationFrame(() => { root.scrollTop = root.scrollHeight; });
+    requestAnimationFrame(() => {
+      if (WA.activeId !== conversationId || request !== WA.messageRequest) return;
+      root.scrollTop = scrollBottom || !sameConversation || wasNearBottom ? root.scrollHeight : previousScroll;
+    });
   }
 
   async function renderLead(leadId) {

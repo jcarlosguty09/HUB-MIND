@@ -68,3 +68,90 @@
 @media(max-width:699px){.wa-inbox-topbar{height:62px;flex-basis:62px;padding:0 14px}.wa-inbox-main{display:block}.wa-chat-head{height:64px;flex-basis:64px;padding:0 12px}.wa-messages{padding:14px}.wa-bubble{max-width:88%}.wa-compose{padding:12px}.wa-image-picker{padding:0 10px!important}.ig-inbox .ig-head{padding:14px!important}.ig-inbox .ig-messages{padding:14px!important}.ig-inbox .ig-compose{padding:12px!important}}
 
 .wa-image-picker i,.ig-inbox label[for="ig-image-file"] i{font-size:17px;line-height:1}
+
+/* WhatsApp Inbox V2 — light, readable workspace regardless of the app theme. */
+#wa-inbox-shell {
+  --bg:#f1f5f4; --surface:#fff; --surface2:#f5f7f7; --border:#dce4e1;
+  --text:#172b24; --text2:#344b42; --text3:#52685e; --msg-line:#dce4e1;
+  --msg-muted:#52685e; --msg-accent:#147a4c; --blue:#147a4c;
+  color:var(--text); color-scheme:light; background:var(--bg);
+  box-sizing:border-box; height:100%; height:100dvh;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+  overflow:hidden; overscroll-behavior:contain;
+}
+#wa-inbox-shell *,#wa-inbox-shell *::before,#wa-inbox-shell *::after{box-sizing:border-box}
+#wa-inbox-shell .wa-inbox-topbar{flex:0 0 68px;height:68px;background:#fff;padding:0 22px;min-width:0}
+#wa-inbox-shell .wa-inbox-title{color:var(--text);font-size:19px}
+#wa-inbox-shell .wa-inbox-sub{color:var(--text3);font-size:12px}
+#wa-inbox-shell .wa-inbox-main{flex:1;min-height:0;min-width:0;overflow:hidden;grid-template-columns:minmax(240px,310px) minmax(0,1fr) minmax(220px,280px)}
+#wa-inbox-shell .wa-panel{background:#fff;color:var(--text)}
+#wa-inbox-shell .wa-list-head{padding:14px}
+#wa-inbox-shell .wa-search,#wa-inbox-shell .wa-template-select{background:#f5f7f7;color:var(--text);border:1px solid var(--border);font-size:14px}
+#wa-inbox-shell input::placeholder{color:var(--text3);opacity:1}
+#wa-inbox-shell .wa-conv{color:var(--text);padding:14px 15px;gap:10px}
+#wa-inbox-shell .wa-conv:hover{background:#f4f7f5}
+#wa-inbox-shell .wa-conv.active{background:#e5f5ec;box-shadow:inset 3px 0 #168653}
+#wa-inbox-shell .wa-avatar{background:#eaf0ed;color:#345248;border-color:#dce4e1}
+#wa-inbox-shell .wa-conv-name{font-size:14px;font-weight:700;color:var(--text)}
+#wa-inbox-shell .wa-conv-preview{font-size:12px;color:var(--text3);line-height:1.4}
+#wa-inbox-shell .wa-conv-time{font-size:11px;color:var(--text3)}
+#wa-inbox-shell .wa-chat-head{flex:0 0 68px;height:68px;padding:0 18px;background:white}
+#wa-inbox-shell .wa-chat-identity{flex:1;min-width:0}
+#wa-inbox-shell .wa-chat-name,#wa-inbox-shell .wa-chat-phone{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wa-inbox-shell .wa-chat-name{font-size:15px;color:var(--text)}
+#wa-inbox-shell .wa-chat-phone{font-size:12px;color:var(--text3)}
+#wa-inbox-shell .wa-window-status{flex:none;font-size:11px;padding:7px 9px}
+#wa-inbox-shell .wa-window-status.open{background:#e5f5ec;color:#14633b;border-color:#b6dfc7}
+#wa-inbox-shell .wa-window-status.closed{background:#fff5df;color:#844c08;border-color:#f0d8a5}
+#wa-inbox-shell .wa-list,#wa-inbox-shell .wa-messages,#wa-inbox-shell .wa-lead-panel{overscroll-behavior:contain;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+#wa-inbox-shell .wa-messages{flex:1 1 0;min-height:0;min-width:0;background:#eef3f0;padding:22px clamp(12px,2.5vw,28px);gap:10px;overflow-y:auto;overflow-x:hidden}
+#wa-inbox-shell .wa-bubble{flex:0 0 auto;min-width:0;max-width:min(78%,620px);padding:11px 14px;background:#fff;color:#172b24;border:1px solid #dce4e1;box-shadow:0 1px 3px #152b2010}
+#wa-inbox-shell .wa-bubble.outbound{background:#d9f2e2;border-color:#b8dfc7;color:#172b24}
+#wa-inbox-shell .wa-bubble-body{color:#172b24;font-size:15px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
+#wa-inbox-shell .wa-bubble-meta{color:#52685e;font-size:11px;line-height:1.4;flex-wrap:wrap}
+#wa-inbox-shell .wa-msg-status.sent,#wa-inbox-shell .wa-msg-status.delivered{color:#52685e}
+#wa-inbox-shell .wa-msg-status.read{color:#145eb5}
+#wa-inbox-shell .wa-msg-status.failed{color:#a22b2b}
+#wa-inbox-shell .wa-image-preview{min-width:0;color:var(--text3)}
+#wa-inbox-shell .wa-image-preview img{max-width:min(100%,310px);height:auto}
+#wa-inbox-shell .wa-compose{flex:0 0 auto;background:#fff;padding:12px 18px}
+#wa-inbox-shell .wa-compose-box{gap:8px;min-width:0}
+#wa-inbox-shell .wa-compose-input{min-width:0;flex:1 1 0;font-size:16px!important;color:var(--text)!important;opacity:1;min-height:46px;background:#f5f7f7!important}
+#wa-inbox-shell .wa-compose-input:disabled{opacity:1;color:var(--text3)!important}
+#wa-inbox-shell .wa-compose .save-btn{flex:none;color:white!important;background:#147a4c!important;min-width:46px}
+#wa-inbox-shell .wa-image-picker{flex:none;color:#344b42!important}
+#wa-inbox-shell .wa-compose-note{font-size:11px!important;color:var(--text3)!important}
+#wa-inbox-shell .wa-template-panel{flex:0 1 auto;max-height:45%;overflow:auto;overscroll-behavior:contain;padding:12px 18px;background:#fff9ec;color:var(--text)}
+#wa-inbox-shell .wa-template-head strong{font-size:14px}
+#wa-inbox-shell .wa-template-head span{font-size:12px;color:var(--text3)}
+#wa-inbox-shell .wa-template-preview{font-size:13px;color:var(--text2);line-height:1.5;max-height:112px;overflow:auto;overflow-wrap:anywhere}
+#wa-inbox-shell .wa-template-send{background:#147a4c!important;color:white!important;border:1px solid #147a4c!important;min-height:42px}
+#wa-inbox-shell button:disabled{opacity:.55;cursor:not-allowed}
+#wa-inbox-shell .wa-template-panel.visible + .wa-compose{display:none}
+#wa-inbox-shell .wa-lead-panel{padding:20px 16px}
+#wa-inbox-shell .wa-lead-label,#wa-inbox-shell .wa-lead-field span,#wa-inbox-shell .wa-lead-contact,#wa-inbox-shell .wa-state{color:var(--text3)}
+#wa-inbox-shell .wa-lead-field strong,#wa-inbox-shell .wa-lead-name{color:var(--text)}
+#wa-inbox-shell .wa-lead-field{background:#f5f7f7;border-color:var(--border)}
+#wa-inbox-shell .wa-state{font-size:13px}
+#wa-inbox-shell .icon-btn{color:var(--text)!important;background:#fff!important;border:1px solid var(--border)!important;width:42px;height:42px;flex:none}
+#wa-inbox-shell button:focus-visible,#wa-inbox-shell input:focus-visible,#wa-inbox-shell select:focus-visible{outline:2px solid #147a4c;outline-offset:2px}
+@media(max-width:1100px){#wa-inbox-shell .wa-inbox-main{grid-template-columns:minmax(220px,280px) minmax(0,1fr)}}
+@media(max-width:699px){
+  #wa-inbox-shell .wa-inbox-topbar{height:54px;flex-basis:54px;padding:0 12px}
+  #wa-inbox-shell .wa-inbox-title{font-size:17px}
+  #wa-inbox-shell .wa-chat-head{height:58px;flex-basis:58px;padding:0 10px;gap:8px}
+  #wa-inbox-shell .wa-chat-head .wa-avatar{width:34px;height:34px}
+  #wa-inbox-shell .wa-mobile-back{width:40px;height:40px}
+  #wa-inbox-shell .wa-window-status{font-size:0;padding:7px}
+  #wa-inbox-shell .wa-window-status i{font-size:17px}
+  #wa-inbox-shell .wa-messages{padding:12px;gap:9px}
+  #wa-inbox-shell .wa-bubble{max-width:90%;padding:10px 12px}
+  #wa-inbox-shell .wa-compose{padding:10px}
+  #wa-inbox-shell .wa-image-picker{min-width:44px!important;width:44px;padding:0!important}
+  #wa-inbox-shell .wa-image-picker span{display:none}
+  #wa-inbox-shell .wa-template-panel{padding:10px 12px;max-height:48%}
+  #wa-inbox-shell .wa-template-controls{flex-direction:row;align-items:center}
+  #wa-inbox-shell .wa-template-select{font-size:16px;min-width:0}
+  #wa-inbox-shell .wa-template-send{width:auto;font-size:12px;white-space:normal!important}
+  #wa-inbox-shell .wa-template-preview{max-height:75px}
+}
