@@ -283,24 +283,12 @@ const CheckinAPI = {
     } catch(e) { console.warn('CheckinAPI.getForDate:', e.message); return []; }
   },
 
-  // Asignar (o quitar) la clase a la que asistió un check-in
+  // Assign/confirm a regular class or record a second distinct class.
   async assignClass(checkinId, classScheduleId) {
-    try {
-      const token = Auth.getToken();
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/checkins?id=eq.${checkinId}`, {
-        method: 'PATCH',
-        headers: {
-          'apikey': SUPABASE_ANON,
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'return=minimal',
-        },
-        // assigned_class_by / assigned_class_at los llena un trigger en Postgres.
-        // Así la auditoría no depende de datos que mande el navegador.
-        body: JSON.stringify({ assigned_class_id: classScheduleId || null }),
-      });
-      return res.ok;
-    } catch(e) { console.error('CheckinAPI.assignClass:', e); return false; }
+    return sbReq('POST','rpc/attendance_record_class',{p_checkin:checkinId,p_class:classScheduleId,p_additional:false});
+  },
+  async addClass(checkinId,classScheduleId) {
+    return sbReq('POST','rpc/attendance_record_class',{p_checkin:checkinId,p_class:classScheduleId,p_additional:true});
   },
 // Check-in manual para gente nueva/sin perfil
   async createManual(name, phone, email) {
@@ -1447,7 +1435,7 @@ const ReportAPI = {
       const end = `${d.toISOString().slice(0, 10)}T06:00:00`;
 
       const rows = await sbReq('GET',
-        `checkins?select=id,timestamp,user_id,assigned_class_id,is_manual&timestamp=gte.${start}&timestamp=lt.${end}&order=timestamp.asc&limit=5000`
+        `checkins?select=id,timestamp,user_id,assigned_class_id,is_manual,booking_session_id,booking_service&attendance_pending=eq.false&timestamp=gte.${start}&timestamp=lt.${end}&order=timestamp.asc&limit=5000`
       );
       return rows || [];
     } catch(e) { console.warn('ReportAPI.checkinsInRange:', e.message); return []; }
