@@ -1577,7 +1577,7 @@ async function renderCheckins() {
         <div class="checkin-top">
           <div class="checkin-avatar">${avatarHTML}</div>
           <div class="checkin-info">
-            <div class="checkin-name">${escHtml(name)}${isUnknown ? ' <span class="checkin-badge-unknown">Sin vincular</span>' : ''}</div>
+            <div class="checkin-name">${escHtml(name)}${isUnknown ? (row.booking_id ? ' <span class="checkin-badge-unknown">Visitante</span>' : ' <span class="checkin-badge-unknown">Sin vincular</span>') : ''}</div>
             <div class="checkin-meta">
               <span><i class="ti ${row.is_manual ? 'ti-user-plus' : typeIcon}"></i> ${row.is_manual ? 'Manual' : (row.verify_type || 'face')}</span>
               ${row.is_manual ? (row.manual_phone ? `<span>${escHtml(row.manual_phone)}</span>` : '') : `<span>ZK#${row.zk_user_id}</span>`}
@@ -1597,7 +1597,7 @@ async function renderCheckins() {
         </div>`;
 
       if(row.user_id && window.Athlete360) {try{Athlete360.attach(card,row.user_id,name,injuryRows,()=>load(date,search));}catch(e){console.warn('Seguimiento:',e);}}
-      if (isUnknown) {
+      if (isUnknown && row.zk_user_id) {
         card.querySelector('.checkin-top')?.addEventListener('click', () => showLinkModal(row.zk_user_id, listEl, date, search, load));
       }
 
@@ -1803,7 +1803,7 @@ async function renderCheckins() {
       const yaVino = await CheckinAPI.hasCheckinToday(manualAthlete.id);
       if (yaVino) {
         btn.innerHTML = '<i class="ti ti-check"></i> Registrar'; btn.disabled = false;
-        errEl.textContent = `${manualAthlete.name} ya tiene check-in hoy`;
+        errEl.textContent = `${manualAthlete.name} ya registró su llegada. Abre su tarjeta y usa Añadir otra clase.`;
         errEl.classList.remove('hidden');
         return;
       }
