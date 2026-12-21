@@ -1,0 +1,36 @@
+# Attendance & Booking Integration v2 — staging gate
+
+Do not merge this draft or execute the migrations on production until the read-only preflight is reviewed. No automatic historical backfill or historical credit reconciliation. The prior one-per-day ZK index remains unchanged; confirmed manual/class/session rows have null device ID if created from scratch.
+
+## Deployment order
+1. Run `supabase/audits/20261220_attendance_booking_preflight_READ_ONLY.sql` on the current project. Check function definitions against the 9 Dec snapshot, regular class duplicates (must be zero), check-in RLS, and class schedule mapping.
+2. In an isolated Supabase test environment with representative RLS and membership fixtures, run the foundation then engine migration. Check any duplicate/invalid links before retrying. Both migrations are transactional.
+3. Test the PR preview with a test athlete and the staging Supabase connection. Do not merge a frontend requiring new RPCs until production migrations have been verified.
+4. Approve Open Box credit policy. This draft counts Open Box as an attended session that consumes one class for a class pack, just like Strength Lab. Weekly frequency and unlimited plans keep existing behavior; exhausted/no active membership is a visible warning, not a negative balance.
+5. Apply to production only after a backup, review, and explicit approval; then merge frontend. Repeat smoke tests. Never remove the biometric daily index to resolve a failure.
+
+## Acceptance cases
+
+| Case | Expected |
+| --- | --- |
+| Member with class pack balance 4 scans twice / manual + scan | One pending arrival, balance 4 |
+| Confirm regular class from Check-ins | One attendance, balance 3 |
+| Confirm a second different class using Añadir otra clase | Two class check-ins, balance 2 |
+| Retry same class / concurrent confirmations | One check-in for that class, no second debit |
+| Book Strength Lab | Confirmed booking only; balance unchanged |
+| Confirm Strength Lab attendance after start | Booking attended, one linked check-in, balance decreases by 1 |
+| Confirm second Strength Lab slot on same day | Different session/check-in; one more debit if available |
+| Scan then confirm reservation, or confirm then scan | Same attendance/arrival reused; no duplicate debit |
+| Existing ordinary class mapped exactly to same booked slot | Existing check-in reused; no extra debit |
+| Cancel booking or mark No-show | No new check-in, no debit |
+| Guest attends | Linked attendance; no member credit debit |
+| Unlimited / weekly frequency | Record attendance, no package ledger debit |
+| Empty class pack / no active membership | Staff sees warning; no negative balance |
+| Admin deletes booked attendance | Refund exactly once if debited; booking reopens confirmed; audit entry |
+| Coach sees active injury on roster before marking attended | Same Athlete360 injury record and permissions |
+| Report and CSV, Athlete360 | Confirmed classes counted once per session, unique days remain distinct; pending scans excluded from attendance reports |
+| Cross-organization or nonstaff confirmation | Denied |
+| Legacy attendance history already charged | Remains unchanged; no bulk backfill |
+
+## Limitations
+Historic bookings already marked attended are not retroactively charged or linked. They are identified in the roster; reconcile separately only with explicit approval. External guest identities are not matched by name. Walk-in members without a booking can use regular-class attendance; assigning a walk-in to a reserved Strength Lab session requires a booking first. The previous weekly-frequency consumption policy is preserved (no new weekly quota enforcement). Device writer compatibility requires testing the actual ZK integration and RLS, not just the frontend.
