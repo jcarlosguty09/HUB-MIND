@@ -146,7 +146,9 @@ async function sbReq(method, path, body = null, prefer = 'return=representation'
 
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
-    throw new Error(e.message || `HTTP ${res.status}`);
+    const error = new Error(e.message || `HTTP ${res.status}`);
+    error.code = e.code; error.status = res.status;
+    throw error;
   }
   return res.status === 204 ? null : res.json();
 }
@@ -289,6 +291,19 @@ const CheckinAPI = {
   },
   async addClass(checkinId,classScheduleId) {
     return sbReq('POST','rpc/attendance_record_class',{p_checkin:checkinId,p_class:classScheduleId,p_additional:true});
+  },
+  async recordActivity(checkinId, activity, additional=false) {
+    if (!activity?.id || !['regular','booking'].includes(activity.kind)) throw new Error('Selecciona una actividad');
+    try {
+      return await sbReq('POST','rpc/activity_record_attendance_v3',{
+        p_checkin:checkinId,p_kind:activity.kind,p_schedule:activity.id,p_additional:additional
+      });
+    } catch (e) {
+      // Compatible con V2 antes de la instalación. Nunca repetir una mutación
+      // ante un error de negocio, permisos, red o un timeout.
+      if (e.code !== 'PGRST202' || activity.kind !== 'regular') throw e;
+      return additional ? this.addClass(checkinId,activity.id) : this.assignClass(checkinId,activity.id);
+    }
   },
 // Check-in manual para gente nueva/sin perfil
   async createManual(name, phone, email) {
@@ -630,19 +645,43 @@ const RoleAPI = {
 // ---- CLASS SCHEDULE ----
 const ScheduleAPI = {
   _cache: null,
-  async getAll() {
-    if (this._cache) return this._cache;
-    try {
-      const rows = await sbReq('GET', 'class_schedule?select=*&order=day_of_week.asc,sort_order.asc');
-      this._cache = rows || [];
-      return this._cache;
-    } catch(e) { console.warn('ScheduleAPI.getAll:', e.message); return []; }
+  async getAll(org=null) {
+    org = org || await sbReq('POST','rpc/current_organization_id',{});
+    if (!org) throw new Error('Organización no disponible');
+    if (this._cache?.org === org && Date.now()-this._cache.at < 60000) return this._cache.rows;
+    const rows = await sbReq('GET', `class_schedule?select=*&organization_id=eq.${encodeURIComponent(org)}&order=day_of_week.asc,sort_order.asc`);
+    this._cache = {org,at:Date.now(),rows:rows || []};
+    return this._cache.rows;
   },
 
-  // Clases de un día de la semana (0=dom ... 6=sáb)
-  async getForDay(dayOfWeek) {
+  isActive(row,date) {
+    const from = row.valid_from, until = row.valid_until;
+    return (!from || from === '-infinity' || from <= date)
+      && (!until || until === 'infinity' || date < until);
+  },
+
+  forDate(rows,date) {
+    const day = new Date(date+'T12:00:00Z').getUTCDay();
+    return rows.filter(c => Number(c.day_of_week) === day && this.isActive(c,date));
+  },
+
+  async getForDay(dayOfWeek,date=new Date().toLocaleDateString('en-CA',{timeZone:'America/Mexico_City'})) {
     const all = await this.getAll();
-    return all.filter(c => c.day_of_week === dayOfWeek);
+    return all.filter(c => Number(c.day_of_week) === dayOfWeek && this.isActive(c,date));
+  },
+
+  async getActivityDay(date) {
+    const org = await sbReq('POST','rpc/current_organization_id',{});
+    if (!org) throw new Error('Organización no disponible');
+    try {
+      const rows = await sbReq('POST','rpc/activity_day_v3',{p_org:org,p_day:date});
+      if (!Array.isArray(rows)) throw new Error('Catálogo no disponible');
+      return {v3:true,activities:rows};
+    } catch(e) {
+      if (e.code !== 'PGRST202') throw e;
+      const rows = this.forDate(await this.getAll(org),date);
+      return {v3:false,activities:rows.map(c=>({...c,kind:'regular'}))};
+    }
   },
 
   clearCache() { this._cache = null; },
