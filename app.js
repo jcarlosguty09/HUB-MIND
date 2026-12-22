@@ -8,9 +8,10 @@ const MODE_LABELS = { stopwatch:'Cronómetro', countdown:'Temporizador', emom:'E
 const CLASSES = [
   { id: 'crossfit',     label: 'CrossFit',         color: 'blue'   },
   { id: 'hyrox',        label: 'HYROX',             color: 'yellow' },
+  { id: 'athx',         label: 'ATHX',              color: 'orange' },
   { id: 'strength',     label: 'Strength Lab',      color: 'purple' },
-  { id: 'openbox_hyrox',label: 'Open Box (HYROX)',  color: 'orange' },
-  { id: 'openbox',      label: 'Open Box',          color: 'green'  },
+  { id: 'openbox_hyrox',label: 'Open Gym (HYROX)',  color: 'orange' },
+  { id: 'openbox',      label: 'Open Gym',          color: 'green'  },
 ];
 
 // ---- STATE ----
@@ -1442,7 +1443,7 @@ async function renderCheckins() {
 
   // Atletas y horario semanal. Los check-ins se agrupan por class_schedule.id.
   const bounded = (fn, ms=12000) => new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Tiempo de espera agotado')),ms);Promise.resolve().then(fn).then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});});
-  const [athletes, allSchedule] = await Promise.all([bounded(()=>AthleteAPI.list()).catch(()=>[]),bounded(()=>ScheduleAPI.getAll()).catch(()=>null)]);
+  const athletes = await bounded(()=>AthleteAPI.list()).catch(()=>[]);
   if(state.view!=='checkins')return;
   const nameMap = {};
   athletes.forEach(a => nameMap[a.id] = { name: a.display_name, avatar: a.avatar_url });
@@ -1454,7 +1455,11 @@ async function renderCheckins() {
     const liveList = el('checkins-list');
     if (!liveList.children.length) liveList.innerHTML = '<div class="atleta-loading">Cargando...</div>';
     try {
-    const rows = await bounded(()=>CheckinAPI.getForDate(date));
+    const [rows,catalog,allSchedule] = await Promise.all([
+      bounded(()=>CheckinAPI.getForDate(date)),
+      bounded(()=>ScheduleAPI.getActivityDay(date)).catch(e=>({error:e.message,activities:[]})),
+      bounded(()=>ScheduleAPI.getAll()).catch(()=>[])
+    ]);
     if(!Array.isArray(rows))throw Error('No se pudieron consultar los check-ins');
 
 
@@ -1468,7 +1473,7 @@ async function renderCheckins() {
 
     if (seq !== requestId || state.view !== 'checkins' || el('checkins-date').value !== date || el('checkins-search').value !== search) return;
     if (background && (liveList.contains(document.activeElement) || document.querySelector('dialog[open], .modal-overlay:not(.hidden)'))) return;
-    const signature = JSON.stringify([rows, profiles, injuryRows]);
+    const signature = JSON.stringify([rows, profiles, injuryRows, catalog, allSchedule, Math.floor(Date.now()/60000)]);
     if (background && key === lastKey && signature === lastSignature) return;
     _allCheckins = rows;
     const preserve = key === lastKey;
@@ -1504,11 +1509,22 @@ async function renderCheckins() {
     });
 
     // Clases correspondientes al día seleccionado, no al reloj actual.
-    const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
-    const dayClasses = (allSchedule || [])
-      .filter(c => c.day_of_week === dayOfWeek)
-      .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
-    const scheduleMap = Object.fromEntries(dayClasses.map(c => [String(c.id), c]));
+    const regularRows = ScheduleAPI.forDate(allSchedule || [],date);
+    const dayClasses = (catalog.activities || []).map(c => {
+      const corresponding = c.kind === 'booking' ? regularRows.filter(r =>
+        r.class_type === c.class_type && r.start_time === c.start_time && r.end_time === c.end_time) : [];
+      return {...c, rosterId:c.kind === 'regular' ? c.id : corresponding.length === 1 ? corresponding[0].id : null};
+    }).sort((a,b)=>timeToMinutes(a.start_time)-timeToMinutes(b.start_time));
+    const activityKey = c=>c.kind+':'+c.id;
+    const matchesActivity = (r,c)=> c.kind === 'booking'
+      ? (Boolean(c.booking_session_id) && String(r.booking_session_id) === String(c.booking_session_id))
+        || (!r.booking_session_id && Boolean(c.rosterId) && String(r.assigned_class_id) === String(c.rosterId))
+      : String(r.assigned_class_id || '') === String(c.id);
+    const started = c=>date+'T'+c.start_time.slice(0,5) <= new Date().toLocaleString('sv-SE',{timeZone:'America/Mexico_City'}).replace(' ','T').slice(0,16);
+    const optionLabel = c=>fmtTime(c.start_time)+' · '+(CLASS_TYPE_INFO[c.class_type]?.label||c.class_type)
+      +(c.blocked?' · Bloqueado':'');
+    const findActivity = key=>dayClasses.find(c=>activityKey(c)===key);
+    const alreadyAssigned = (row,c)=>Boolean(row.user_id) && rows.some(r=>r.user_id===row.user_id && matchesActivity(r,c));
 
     // KPIs de calidad de lista.
     const total = rows.length;
@@ -1523,15 +1539,15 @@ async function renderCheckins() {
 
     const listEl = el('checkins-list');
     listEl.innerHTML = '';
-    if(!Array.isArray(allSchedule)){const warning=document.createElement('p');warning.textContent='Horario no disponible. Reabre Check-ins para recuperar la asignación de clases.';listEl.append(warning);}
+    if(catalog.error){const warning=document.createElement('p');warning.textContent='Horario no disponible. '+catalog.error;listEl.append(warning);}
 
     if (!filtered.length) {
-      listEl.innerHTML = '<div class="lb-empty" style="padding:32px;text-align:center">Sin check-ins para este día.</div>';
+      const empty=document.createElement('div');empty.className='lb-empty';empty.style.cssText='padding:32px;text-align:center';empty.textContent='Sin check-ins para este día.';listEl.append(empty);
       restore();
       return;
     }
 
-    const canAssign = Array.isArray(allSchedule) && ['master_admin','admin','coach'].includes(state.role);
+    const canAssign = !catalog.error && ['master_admin','admin','coach'].includes(state.role);
     const canAudit = ['master_admin','admin'].includes(state.role);
     const canDelete = ['master_admin','admin'].includes(state.role);
 
@@ -1551,18 +1567,21 @@ async function renderCheckins() {
         : `<div class="checkin-avatar-placeholder${isUnknown ? ' unknown' : ''}">${escHtml(initials)}</div>`;
       const typeIcon = { face:'ti-face-id', fingerprint:'ti-fingerprint', card:'ti-credit-card', password:'ti-lock' }[row.verify_type] || 'ti-scan';
 
-      const classOptions = dayClasses.map(c => {
-        const info = CLASS_TYPE_INFO[c.class_type] || { label: c.class_type };
-        const sel = String(row.assigned_class_id || '') === String(c.id) ? ' selected' : '';
-        return `<option value="${c.id}"${sel}>${fmtTime(c.start_time)} · ${escHtml(info.label)}</option>`;
-      }).join('');
+      const current = dayClasses.find(c=>matchesActivity(row,c));
+      const isConfirmed = Boolean(row.assigned_class_id || row.booking_session_id);
+      const available = dayClasses.filter(c=>c===current ||
+        (started(c) && !alreadyAssigned(row,c) &&
+          (c.kind==='regular' || (!isConfirmed && row.user_id))));
+      const classOptions = available.map(c =>
+        `<option value="${escHtml(activityKey(c))}"${c===current?' selected':''}>${escHtml(optionLabel(c))}</option>`
+      ).join('');
 
       const assigner = row.assigned_class_by ? profiles[row.assigned_class_by] : null;
       const auditLine = canAudit && (row.assigned_class_id || row.booking_session_id)
         ? `<div style="font-size:11px;color:var(--text3);margin-top:6px"><i class="ti ti-clipboard-check"></i> Lista: ${escHtml(assigner?.full_name || (row.assigned_class_by ? 'Usuario' : 'registro previo'))}${row.assigned_class_at ? ` · ${new Date(row.assigned_class_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'})}` : ''}</div>`
         : '';
 
-      const bookingLabel = row.booking_service === 'strength' ? 'Strength Lab' : row.booking_service === 'openbox' ? 'Open Box' : 'Reserva';
+      const bookingLabel = row.booking_service === 'strength' ? 'Strength Lab' : row.booking_service === 'openbox' ? 'Open Gym' : 'Reserva';
       const bookingTime = row.booking_starts_at ? new Date(row.booking_starts_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'}) : '';
       const credit = row.attendance_credit_result || {};
       const creditLabel = credit.action === 'credit_consumed' ? '1 clase consumida' :
@@ -1590,7 +1609,7 @@ async function renderCheckins() {
         </div>
         <div class="checkin-class-row">
           <i class="ti ti-clock-hour-4"></i>
-          ${row.booking_id ? `<span>Reserva · ${escHtml(bookingLabel)} · ${escHtml(bookingTime)}</span>` : `<select class="checkin-class-select" data-checkin="${row.id}" ${canAssign ? '' : 'disabled'}>
+          ${row.booking_id ? `<span>Reserva · ${escHtml(bookingLabel)} · ${escHtml(bookingTime)}</span>` : `<select class="checkin-class-select" data-checkin="${row.id}" ${canAssign && current?.kind !== 'booking' ? '' : 'disabled'}>
             <option value="" ${row.assigned_class_id ? 'disabled' : ''}>Sin clase asignada</option>
             ${classOptions}
           </select>`}
@@ -1623,18 +1642,18 @@ async function renderCheckins() {
         classSelect.addEventListener('change', async (e) => {
           e.target.disabled = true;
           try {
-            await CheckinAPI.assignClass(row.id, e.target.value || null);
+            await CheckinAPI.recordActivity(row.id,findActivity(e.target.value),false);
             showToast('✓ Asistencia asignada a clase');
             await load(date, search);
           } catch (err) {
-            e.target.value = row.assigned_class_id || '';
+            e.target.value = current ? activityKey(current) : '';
             e.target.disabled = false;
             showToast(err.message || 'Error al asignar clase');
           }
         });
       }
       if (canAssign && row.user_id && (row.assigned_class_id || row.booking_session_id)) {
-        const extra = dayClasses.filter(c => String(c.id) !== String(row.assigned_class_id || ''));
+        const extra = dayClasses.filter(c => started(c) && !alreadyAssigned(row,c));
         if (extra.length) {
           const add = document.createElement('button'); add.type='button'; add.className='a360-btn'; add.textContent='Añadir otra clase';
           card.append(add);
@@ -1643,12 +1662,12 @@ async function renderCheckins() {
             const controls=document.createElement('div'); controls.className='checkin-class-row';
             const select=document.createElement('select'); select.className='checkin-class-select'; select.setAttribute('aria-label','Otra clase');
             const empty=new Option('Selecciona otra clase','');select.add(empty);
-            extra.forEach(c=>select.add(new Option(fmtTime(c.start_time)+' · '+(CLASS_TYPE_INFO[c.class_type]?.label||c.class_type),c.id)));
+            extra.forEach(c=>select.add(new Option(optionLabel(c),activityKey(c))));
             const save=document.createElement('button');save.type='button';save.className='a360-btn';save.textContent='Registrar';
             controls.append(select,save);card.append(controls);
             save.onclick=async()=>{
               if(!select.value)return;save.disabled=true;select.disabled=true;
-              try {await CheckinAPI.addClass(row.id,select.value);showToast('✓ Asistencia registrada');await load(date,search);}
+              try {await CheckinAPI.recordActivity(row.id,findActivity(select.value),true);showToast('✓ Asistencia registrada');await load(date,search);}
               catch(err){showToast(err.message||'No se pudo registrar la clase');save.disabled=false;select.disabled=false;}
             };
           };
@@ -1683,10 +1702,12 @@ async function renderCheckins() {
     }
 
     // Un bloque por horario de clase.
+    const displayed = new Set(pendingRows.map(r=>r.id));
     dayClasses.forEach(c => {
-      const groupRows = filtered.filter(r => String(r.assigned_class_id || '') === String(c.id));
+      const groupRows = filtered.filter(r=>!displayed.has(r.id) && matchesActivity(r,c));
+      groupRows.forEach(r=>displayed.add(r.id));
       const info = CLASS_TYPE_INFO[c.class_type] || { label: c.class_type };
-      let subtitle = `${escHtml(info.label)}`;
+      let subtitle = `${escHtml(info.label)}` + (c.kind==='booking' ? ' · Reservable'+(c.capacity!=null?' · Cupo '+Number(c.capacity):'')+(c.blocked?' · Bloqueado':'') : '');
       if (canAudit && groupRows.length) {
         const auditUsers = [...new Set(groupRows.map(r => r.assigned_class_by).filter(Boolean))];
         const names = auditUsers.map(id => profiles[id]?.full_name || 'Usuario').join(', ');
@@ -1694,24 +1715,25 @@ async function renderCheckins() {
         if (names) subtitle += ` · Lista por ${escHtml(names)}`;
         if (lastAt) subtitle += ` · última asignación ${new Date(lastAt).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'})}`;
       }
-      addGroup(`${fmtTime(c.start_time)} · ${escHtml(info.label)}`, subtitle, groupRows, false, c);
+      addGroup(`${fmtTime(c.start_time)} · ${escHtml(info.label)}`, subtitle, groupRows, false, c.rosterId ? {...c,id:c.rosterId} : null);
     });
 
     // Booking slots without a corresponding class_schedule row still appear
     // as their own confirmed class, never as a pending arrival.
     const bookedGroups = new Map();
-    filtered.filter(r => r.booking_session_id && !r.assigned_class_id).forEach(r => {
+    filtered.filter(r => r.booking_session_id && !displayed.has(r.id)).forEach(r => {
+      displayed.add(r.id);
       const group = bookedGroups.get(r.booking_session_id) || [];
       group.push(r); bookedGroups.set(r.booking_session_id,group);
     });
     for (const group of bookedGroups.values()) {
-      const r=group[0], svc=r.booking_service==='strength'?'Strength Lab':r.booking_service==='openbox'?'Open Box':'Reserva';
+      const r=group[0], svc=r.booking_service==='strength'?'Strength Lab':r.booking_service==='openbox'?'Open Gym':'Reserva';
       const hour=r.booking_starts_at?new Date(r.booking_starts_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'}):'';
       addGroup(escHtml(hour+' · '+svc),'Asistencias confirmadas desde Reservas',group);
     }
 
     // Compatibilidad: si existe un assigned_class_id que ya no está en el horario actual.
-    const orphanRows = filtered.filter(r => r.assigned_class_id && !scheduleMap[String(r.assigned_class_id)]);
+    const orphanRows = filtered.filter(r => r.assigned_class_id && !displayed.has(r.id));
     if (orphanRows.length) addGroup('Clase fuera del horario actual', 'Revisa estas asignaciones', orphanRows, true);
     restore();
     } catch(e) { if(seq!==requestId || state.view!=='checkins')return; console.warn('Check-ins:',e); if(background && lastKey)return; liveList.replaceChildren(); const msg=document.createElement('p');msg.textContent='No se pudieron cargar los check-ins. '+(e.message||'');liveList.append(msg);const retry=document.createElement('button');retry.className='btn-secondary';retry.textContent='Reintentar';retry.onclick=()=>renderCheckins();liveList.append(retry); }
@@ -4015,7 +4037,7 @@ async function loadCRMTrialForm(lead) {
   if (!classSel || !assigneeSel || !atInput) return;
 
   assigneeSel.innerHTML = crmAssigneeOptions(lead.assigned_to);
-  const schedule = await ScheduleAPI.getAll();
+  const schedule = await ScheduleAPI.getAll().catch(e=>{showToast(e.message||'Horario no disponible');return [];});
 
   const renderTrialScheduleOptions = () => {
     // datetime-local uses the browser's local calendar date. class_schedule uses
@@ -4023,8 +4045,8 @@ async function loadCRMTrialForm(lead) {
     const raw = atInput.value;
     const selectedDay = raw ? new Date(raw).getDay() : null;
     const rows = selectedDay === null
-      ? (schedule || [])
-      : (schedule || []).filter(c => Number(c.day_of_week) === selectedDay);
+      ? (schedule || []).filter(c=>ScheduleAPI.isActive(c,cdmxDateStr()))
+      : ScheduleAPI.forDate(schedule || [],raw.slice(0,10));
 
     const dayNames = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
     classSel.innerHTML = '<option value="">Seleccionar clase / horario</option>' + rows.map(c => {
@@ -4749,6 +4771,8 @@ const CLASS_TYPE_INFO = {
   crossfit: { label: 'HUB X',        color: 'blue'   },
   hyrox:    { label: 'HYROX',        color: 'yellow' },
   strength: { label: 'Strength Lab', color: 'purple' },
+  athx:     { label: 'ATHX',         color: 'orange' },
+  openbox:  { label: 'Open Gym',     color: 'green'  },
 };
 
 function timeToMinutes(t) {
@@ -4778,7 +4802,19 @@ async function renderClasses(listId = 'classes-list', labelId = 'classes-date-la
  const labelEl = el(labelId);
   if (labelEl) labelEl.textContent = cdmx.toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long' });
 
-  const classes = await ScheduleAPI.getForDay(dayOfWeek);
+  let classes;
+  try {
+    const date = cdmxDateStr(now);
+    const [catalog,regular] = await Promise.all([ScheduleAPI.getActivityDay(date),ScheduleAPI.getAll().catch(()=>[])]);
+    const effective=ScheduleAPI.forDate(regular,date);
+    classes = catalog.activities.map(c=>{
+      const matched=effective.filter(r=>r.class_type===c.class_type && r.start_time===c.start_time && r.end_time===c.end_time);
+      return {...c,rosterId:c.kind==='regular'?c.id:matched.length===1?matched[0].id:null};
+    }).sort((a,b)=>timeToMinutes(a.start_time)-timeToMinutes(b.start_time));
+  } catch(e) {
+    listEl.textContent = e.message || 'Horario no disponible';
+    return;
+  }
 
   if (!classes.length) {
     listEl.innerHTML = '<div class="lb-empty" style="padding:32px;text-align:center">No hay clases programadas para hoy.</div>';
@@ -4786,6 +4822,12 @@ async function renderClasses(listId = 'classes-list', labelId = 'classes-date-la
   }
 
   listEl.innerHTML = '';
+  if (classes.some(c=>c.class_type==='openbox')) {
+    const note=document.createElement('p');
+    note.style.cssText='font-size:12px;color:var(--text2);padding:8px';
+    note.textContent='Horario publicado de Open Gym: 11:40–16:30. Consulta todos los bloques reservables en Reservas.';
+    listEl.append(note);
+  }
   classes.forEach(c => {
     const startMin = timeToMinutes(c.start_time);
     const endMin   = timeToMinutes(c.end_time);
@@ -4810,8 +4852,14 @@ async function renderClasses(listId = 'classes-list', labelId = 'classes-date-la
         ${status === 'live' ? '<span class="class-live-dot"></span>' : ''}
         <span class="class-status-label class-status-${status}">${statusLabel}</span>
       </div>`;
-    if(listId==='classes-list'&&['coach','admin','master_admin'].includes(state.role)){
-      const b=document.createElement('button');b.type='button';b.className='a360-btn';b.textContent='Atletas y lesiones';b.onclick=()=>Athlete360.classRoster(c.id,cdmxDateStr(now),info.label,c.class_type);card.append(b);
+    if(c.rosterId&&listId==='classes-list'&&['coach','admin','master_admin'].includes(state.role)){
+      const b=document.createElement('button');b.type='button';b.className='a360-btn';b.textContent='Atletas y lesiones';b.onclick=()=>Athlete360.classRoster(c.rosterId,cdmxDateStr(now),info.label,c.class_type);card.append(b);
+    }
+    if(c.kind==='booking'){
+      const b=document.createElement('button');b.type='button';b.className='a360-btn';
+      b.textContent=c.blocked?'Bloqueado · Ver reservas':'Ver reservas';
+      b.onclick=()=>document.querySelector(listId==='aclasses-list'?'[data-aview="bookings"]':'[data-view="bookings"]')?.click();
+      card.append(b);
     }
     listEl.appendChild(card);
   });
