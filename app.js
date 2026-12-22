@@ -474,13 +474,13 @@ function buildMyScoreBlock(dateKey, classId, existingScore = {}) {
   scoreBtn.addEventListener('click', async () => {
     const val = scoreInput.value.trim();
     if (!val) { showToast('Escribe tu score o usa "Solo completé"'); return; }
-    const ok = await ScoreAPI.save(dateKey, classId, userId, val, existingScore.scoreType || 'high', selectedCategory, false);
+    const ok = await ScoreAPI.save(dateKey, classId, userId, val, existingScore.scoreType || null, selectedCategory, false);
     if (ok) flashSaved();
     else showToast('Error al guardar score');
   });
 
   completedBtn.addEventListener('click', async () => {
-    const ok = await ScoreAPI.save(dateKey, classId, userId, '', existingScore.scoreType || 'high', selectedCategory, true);
+    const ok = await ScoreAPI.save(dateKey, classId, userId, '', existingScore.scoreType || null, selectedCategory, true);
     if (ok) { showToast('✓ Clase completada registrada'); flashSaved(); }
     else showToast('Error al registrar');
   });
@@ -762,10 +762,11 @@ async function renderProjLeaderboard() {
   const scores = await ScoreAPI.getLeaderboard(dateKey, cls.id);
   if (!scores.length) { lbEl.innerHTML = '<div class="proj-lb-empty">Sin scores todavía</div>'; return; }
 
-  const scoreType = scores[0]?.score_type || 'high';
-  const sorted = scores.filter(s=>ScoreRank.eligible(s)).sort((a, b) => {
-    return ScoreRank.compare(a,b,scoreType);
-  }).slice(0, 5);
+  const multipleCategories = new Set(scores.map(s=>s.category||'rx')).size>1;
+  const projected = ScoreRank.rows(scores,multipleCategories?3:5,false);
+  const sorted=projected.map(row=>row.s);
+  if (!sorted.length) { lbEl.innerHTML = '<div class="proj-lb-empty">Sin scores clasificables</div>'; return; }
+  if (projected.some(row=>row.rank<0)) lbEl.innerHTML = '<div class="proj-lb-empty">Formatos u órdenes distintos: sin podio conjunto</div>';
 
   const profiles  = await ProfileAPI.getMany(sorted.map(s => s.user_id));
   const athletes  = await AthleteAPI.list();
@@ -783,11 +784,11 @@ async function renderProjLeaderboard() {
       : `<div class="proj-lb-avatar-placeholder">${escHtml(initials)}</div>`;
 
     const row = document.createElement('div');
-    row.className = 'proj-lb-row' + (i === 0 ? ' proj-lb-first' : '');
+    row.className = 'proj-lb-row' + (projected[i].rank===0 ? ' proj-lb-first' : '');
     row.innerHTML = `
-      <span class="proj-lb-medal">${medals[i]}</span>
+      <span class="proj-lb-medal">${projected[i].rank>=0 ? medals[projected[i].rank] : "—"}</span>
       ${avatarHTML}
-      <span class="proj-lb-name">${escHtml(name)}</span>
+      <span class="proj-lb-name">${escHtml(name)}${multipleCategories ? " · "+escHtml(projected[i].category.toUpperCase()) : ""}</span>
       <span class="proj-lb-score">${escHtml(s.completed ? "Completado" : (s.score || "Sin score"))}</span>`;
     lbEl.appendChild(row);
   });
@@ -1149,13 +1150,13 @@ async function renderAtletaDay(containerId, dateKey) {
     scoreBtn.addEventListener('click', async () => {
       const val = scoreInput.value.trim();
       if (!val) { showToast('Escribe tu score o usa "Solo completé"'); return; }
-      const ok = await ScoreAPI.save(dateKey, cls.id, userId, val, existingScore.scoreType || 'high', selectedCategory, false);
+      const ok = await ScoreAPI.save(dateKey, cls.id, userId, val, existingScore.scoreType || null, selectedCategory, false);
       if (ok) flashSaved();
       else showToast('Error al guardar score');
     });
 
     completedBtn.addEventListener('click', async () => {
-      const ok = await ScoreAPI.save(dateKey, cls.id, userId, '', existingScore.scoreType || 'high', selectedCategory, true);
+      const ok = await ScoreAPI.save(dateKey, cls.id, userId, '', existingScore.scoreType || null, selectedCategory, true);
       if (ok) { showToast('✓ Clase completada registrada'); flashSaved(); }
       else showToast('Error al registrar');
     });
@@ -1294,12 +1295,11 @@ async function refreshLeaderboardTable(lb, dateKey, classId, currentUserId, isAd
   }
 
   // Determine sort type from first score
-  const scoreType = scores[0]?.score_type || 'high';
-
-  // Try numeric sort, fall back to string sort
-  const sorted = scores.filter(s=>ScoreRank.eligible(s)).sort((a, b) => {
-    return ScoreRank.compare(a,b,scoreType);
-  });
+  const scoreType = ScoreRank.direction(scores);
+  const grouped = ScoreRank.rows(scores);
+  const sorted=grouped.map(row=>row.s);
+  const multipleCategories=new Set(scores.map(s=>s.category||'rx')).size>1;
+  const comparable=grouped.some(row=>row.rank>=0);
 
   // Get athlete names
   const athletes = await AthleteAPI.list();
@@ -1311,7 +1311,8 @@ async function refreshLeaderboardTable(lb, dateKey, classId, currentUserId, isAd
 
   const rows = sorted.map((s, i) => {
     const isMe    = s.user_id === currentUserId;
-    const medal   = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}.`;
+    const rank=grouped[i].rank;
+    const medal = rank<0 ? '—' : rank===0 ? '🥇' : rank===1 ? '🥈' : rank===2 ? '🥉' : `${rank+1}.`;
     const profile  = profileMap[s.user_id];
     const name     = profile?.full_name || nameMap[s.user_id] || s.user_id.slice(0,8);
     const avatar   = profile?.avatar_url;
@@ -1325,13 +1326,13 @@ async function refreshLeaderboardTable(lb, dateKey, classId, currentUserId, isAd
     return `<div class="lb-row${isMe ? ' lb-row-me' : ''}">
       <span class="lb-pos">${medal}</span>
       ${avatarHTML}
-      <span class="lb-name">${escHtml(name)}${isMe ? ' <span class="lb-you">Tú</span>' : ''}</span>
-      <span class="lb-score">${escHtml(s.score)}</span>
+      <span class="lb-name">${escHtml(name)}${multipleCategories?" · "+escHtml(grouped[i].category.toUpperCase()):""}${isMe ? ' <span class="lb-you">Tú</span>' : ''}</span>
+      <span class="lb-score">${ScoreRank.completed(s) ? "Completó" : escHtml(s.score || "Sin score")}</span>
       ${deleteBtn}
     </div>`;
   }).join('');
 
-  wrap.innerHTML = `<div class="lb-type-label">${scoreType === 'high' ? '↑ Más alto gana' : '↓ Más bajo gana'}</div><div class="lb-rows">${rows}</div>`;
+  wrap.innerHTML = `<div class="lb-type-label">${!comparable ? "Sin clasificación conjunta" : multipleCategories || scoreType==="mixed" ? "Clasificación por categoría" : scoreType === 'high' ? '↑ Más alto gana' : '↓ Más bajo gana'}</div><div class="lb-rows">${rows}</div>`;
 
   // Delete handlers
   if (isAdminOrCoach) {
@@ -2026,7 +2027,9 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
     return;
   }
 
-  const scoreType = allScores[0]?.score_type || 'high';
+  const scoreType = ScoreRank.direction(allScores);
+  const eligibleScores=allScores.filter(s=>ScoreRank.eligible(s));
+  const onlyTimes=eligibleScores.length>0&&eligibleScores.every(s=>ScoreRank.value(s.score).kind==='time');
   const isAdminOrCoach = state.role === 'admin' || state.role === 'coach';
   const currentUserId = Auth.getUser()?.id;
 
@@ -2044,31 +2047,32 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
   });
 
   // Toggle high/low (solo admin/coach)
-  const toggleHTML = isAdminOrCoach ? `
+  const toggleHTML = onlyTimes ? '<div class="glb-type-label">↓ Menor tiempo gana · CAP: menos pendientes gana</div>' : isAdminOrCoach ? `
     <div class="glb-sort-toggle">
       <span class="glb-sort-label">Orden:</span>
       <button class="glb-sort-btn${scoreType === 'high' ? ' active' : ''}" data-type="high">↑ Más alto gana</button>
       <button class="glb-sort-btn${scoreType === 'low' ? ' active' : ''}" data-type="low">↓ Más bajo gana</button>
-    </div>` : `<div class="glb-type-label">${scoreType === 'high' ? '↑ Más alto gana' : '↓ Más bajo gana'}</div>`;
+    </div>` : `<div class="glb-type-label">${scoreType === 'mixed' ? 'Orden pendiente de revisión' : scoreType === 'high' ? '↑ Más alto gana' : '↓ Más bajo gana'}</div>`;
 
   // Construir una sección de leaderboard (RX o Scaled)
   function buildCategorySection(catLabel, catScores) {
     if (!catScores.length) return '';
 
     // Separar los que tienen score de los "solo completada"
+    const categoryType=ScoreRank.direction(catScores);
     const withScore = catScores.filter(s => ScoreRank.eligible(s));
     const completedOnly = catScores.filter(s => !ScoreRank.eligible(s));
 
     // Ordenar los que tienen score
     withScore.sort((a, b) => {
-      return ScoreRank.compare(a,b,scoreType);
+      return ScoreRank.compare(a,b,categoryType);
     });
 
     const medals = ['🥇','🥈','🥉'];
     const kinds=new Set(withScore.map(s=>ScoreRank.value(s.score).kind));
     const rankedRows = withScore.map((s, i) => {
-      const rank=withScore.filter(other=>ScoreRank.value(other.score).kind===ScoreRank.value(s.score).kind&&ScoreRank.compare(other,s,scoreType)<0).length;
-      const comparable=kinds.size===1;
+      const rank=withScore.filter(other=>ScoreRank.value(other.score).kind===ScoreRank.value(s.score).kind&&ScoreRank.compare(other,s,categoryType)<0).length;
+      const comparable=kinds.size===1 && categoryType!=='mixed';
       const profile  = profiles[s.user_id];
       const name     = profile?.full_name || nameMap[s.user_id] || '—';
       const avatar   = profile?.avatar_url;
@@ -2108,7 +2112,7 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
           <span class="glb-name">${escHtml(name)}</span>
           ${isMe ? '<span class="lb-you">Tú</span>' : ''}
         </div>
-        <span class="glb-completed-tag">${s.completed || !String(s.score??'').trim() ? 'Completó' : escHtml(s.score)+' · Sin clasificación'}</span>
+        <span class="glb-completed-tag">${ScoreRank.completed(s) ? 'Completó' : escHtml(s.score)+' · Sin clasificación'}</span>
       </div>`;
     }).join('');
 
@@ -2117,7 +2121,7 @@ async function renderGLBTable(tableId, date, classId, genderFilter) {
     return `
       <div class="glb-cat-section">
         <div class="glb-cat-header">${catLabel}<span class="glb-cat-count">${catScores.length}</span></div>
-        <div class="glb-rows">${kinds.size>1?'<div class="lb-empty">Formatos distintos: sin clasificación conjunta.</div>':''}${rankedRows}${completedRows}</div>
+        <div class="glb-rows">${kinds.size>1||categoryType==='mixed'?'<div class="lb-empty">Formatos u órdenes distintos: sin clasificación conjunta.</div>':''}${rankedRows}${completedRows}</div>
       </div>`;
   }
 

@@ -154,23 +154,59 @@ async function sbReq(method, path, body = null, prefer = 'return=representation'
 }
 
 // ---- SCORES ----
-// Shared score ranking: time, rounds+reps, numeric values; unknown formats sort last.
+// Shared score ranking: parse explicit formats without modifying original scores.
+// Ambiguous multiple stations, split scores and bare hyphen/slash values remain unranked.
 const ScoreRank = {
  value(raw) {
-  const s=String(raw??'').trim();
-  if (/^\d+:\d{2}(:\d{2})?$/.test(s)) {const p=s.split(':').map(Number);if(p.slice(1).some(n=>n>=60))return null;return {kind:'time',n:p.reduce((a,b)=>a*60+b,0),r:0};}
+  let s=String(raw??'').trim().toLowerCase();
+  s=s.replace(/\s+(?:rx|scaled)\s*$/,'').trim();
+  // Explicit load annotation on an otherwise complete result; don't parse a load alone as a note.
+  const annotated=s.match(/^(.+?)(?:\s*[@;/]\s*|\s+)(\d+(?:\.\d+)?\s*(?:lbs?|kg))$/);
+  if(annotated && /[:+]|\b(?:rondas?|rounds?|rnds?|r)\b/.test(annotated[1])) s=annotated[1].trim();
+  s=s.replace(/^(\d+\s*\+\s*\d+)\s*@\s*\d+(?:\.\d+)?$/,'$1');
+  let m=s.match(/^(?:time\s*)?cap\s*\+\s*(\d+)$/);
+  if(m)return {kind:'time',n:Number(m[1]),r:0,capped:true};
+  m=s.match(/^(\d+:\d{2}(?::\d{2})?)(?:\s*(?:min(?:s|utos?)?))?$/);
+  if(m){const p=m[1].split(':').map(Number);if(p.slice(1).some(n=>n>=60))return null;return {kind:'time',n:p.reduce((a,b)=>a*60+b,0),r:0};}
+  m=s.match(/^(\d+(?:\.\d+)?)\s*(?:min(?:s|utos?)?)$/);
+  if(m)return {kind:'time',n:Number(m[1])*60,r:0};
+  m=s.match(/^(\d+)\s*(?:rondas?|rounds?|rnds?|r)(?:\s*(?:\+|y)?\s*(\d+)\s*(reps?|cals?|calor[ií]as?|mts?|metros?|shuttle runs?)?)?$/);
+  if(m){const unit=m[3]||'';const kind=/^cal/.test(unit)?'rounds:cal':/^(?:mt|metro)/.test(unit)?'rounds:m':/^shuttle/.test(unit)?'rounds:shuttle':'rounds';return {kind,n:Number(m[1]),r:Number(m[2]||0)};}
   if (/^\d+\s*\+\s*\d+$/.test(s)){const [n,r]=s.split('+').map(Number);return {kind:'rounds',n,r};}
-  if (/^\d+(\.\d+)?\s*(lb|lbs|kg|reps|cal|cals|m|km)?$/i.test(s)){const m=s.match(/^([\d.]+)\s*(.*)$/);return {kind:m[2].toLowerCase().replace(/^lbs$/,'lb').replace(/^cals$/,'cal')||'number',n:Number(m[1]),r:0};}
+  m=s.match(/^(\d+(?:\.\d+)?)\s*(lb|lbs|kg|reps|cal|cals|m|km)?$/);
+  if(m)return {kind:(m[2]||'number').replace(/^lbs$/,'lb').replace(/^cals$/,'cal'),n:Number(m[1]),r:0};
   return null;
  },
- eligible(s){return !s.completed&&String(s.score??'').trim()!==''&&this.value(s.score)!==null;},
- compare(a,b,type){const x=this.value(a.score),y=this.value(b.score);if(!x||!y)return x?-1:y?1:0;if(x.kind!==y.kind)return x.kind.localeCompare(y.kind);return (type==='low'?1:-1)*((x.n-y.n)||(x.r-y.r));}
+ completed(s){return !!s.completed||/^(?:done|completad[oa])$/i.test(String(s.score??'').trim());},
+ eligible(s){return !this.completed(s)&&this.value(s.score)!==null;},
+ direction(scores){const types=new Set(scores.filter(s=>this.eligible(s)).map(s=>this.value(s.score).kind==='time'||s.score_type==='low'?'low':'high'));return types.size>1?'mixed':types.values().next().value||'high';},
+ comparable(scores){const valid=scores.filter(s=>this.eligible(s));return valid.length>0&&this.direction(valid)!=='mixed'&&new Set(valid.map(s=>this.value(s.score).kind)).size===1&&new Set(valid.map(s=>s.category||'rx')).size===1;},
+ // Rows may share the UI, but a podium is computed inside each category only.
+ rows(scores,limit=Infinity,includeUnranked=true){
+  const categories=[...new Set(scores.map(s=>s.category||'rx'))].sort((a,b)=>a.localeCompare(b));
+  return categories.flatMap(category=>{
+   const group=scores.filter(s=>(s.category||'rx')===category);
+   const valid=group.filter(s=>this.eligible(s)),type=this.direction(group),comparable=this.comparable(group);
+   if(comparable)valid.sort((a,b)=>this.compare(a,b,type));
+   return [...valid.slice(0,limit).map(s=>({s,category,rank:comparable?valid.filter(other=>this.compare(other,s,type)<0).length:-1})),
+    ...(includeUnranked?group.filter(s=>!this.eligible(s)).map(s=>({s,category,rank:-1})):[])];
+  });
+ },
+ compare(a,b,type){const x=this.value(a.score),y=this.value(b.score);if(!x||!y)return x?-1:y?1:0;if(x.kind!==y.kind)return x.kind.localeCompare(y.kind);if(x.kind==='time'){if(!!x.capped!==!!y.capped)return x.capped?1:-1;return x.n-y.n;}if(type==='mixed')return 0;return (type==='low'?1:-1)*((x.n-y.n)||(x.r-y.r));}
 };
 
 const ScoreAPI = {
   // Save score (admin/coach can pass any userId; atleta uses their own)
-  async save(date, classId, userId, score, scoreType = 'high', category = 'rx', completed = false) {
+  async save(date, classId, userId, score, scoreType = null, category = 'rx', completed = false) {
     try {
+      // New athlete submissions inherit the existing class order, if consistent.
+      // Explicit coach choices are preserved; mixed historic data needs review.
+      if (ScoreRank.value(score)?.kind==='time') scoreType='low';
+      if (scoreType == null) {
+        const existing = await this.getLeaderboard(date, classId);
+        const order = ScoreRank.direction(existing);
+        scoreType = order === 'low' ? 'low' : 'high';
+      }
       const token = Auth.getToken();
       const res = await fetch(`${SUPABASE_URL}/rest/v1/wod_scores?on_conflict=organization_id,date,class_id,user_id`, {
         method: 'POST',
