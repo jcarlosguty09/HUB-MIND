@@ -722,6 +722,23 @@ const ScheduleAPI = {
 
   clearCache() { this._cache = null; },
 };
+// Select effective access by CDMX calendar date, not by newest INSERT.
+const MembershipDates = {
+  today() {
+    const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const value = Object.fromEntries(parts.map(x=>[x.type,x.value]));
+    return value.year+'-'+value.month+'-'+value.day;
+  },
+  select(rows, today = this.today()) {
+    const valid = x => x.status==='active' && x.starts_at<=today && (!x.expires_at||x.expires_at>=today);
+    const newest=(a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||String(a.id).localeCompare(String(b.id));
+    const current=[...rows].filter(valid).sort((a,b)=>String(b.expires_at||'9999-12-31').localeCompare(String(a.expires_at||'9999-12-31'))||newest(a,b))[0]||null;
+    const historical=[...rows].filter(x=>x.starts_at<=today).sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at))||newest(a,b))[0]||null;
+    const scheduled=[...rows].filter(x=>x.status==='active'&&x.starts_at>today&&(!x.expires_at||x.expires_at>=x.starts_at)).sort((a,b)=>String(a.starts_at).localeCompare(String(b.starts_at))||newest(a,b))[0]||null;
+    return {current,historical,scheduled,effective:current||historical};
+  }
+};
+
 // ---- MEMBERSHIP ENGINE V2 ----
 const MembershipEngineAPI = {
   async listPlansStrict() {
@@ -739,10 +756,12 @@ const MembershipEngineAPI = {
     try {
       // Memberships are the primary dataset. Read the ledger directly so a
       // balance-view permission/schema issue can never hide every membership.
-      const rows = await sbReq('GET', 'member_memberships?select=id,user_id,plan_id,channel,starts_at,expires_at,status,amount_paid,source_label,created_at&order=created_at.desc');
+      const org=await sbReq('POST','rpc/current_organization_id',{});
+      if(typeof org!=='string'||!org) throw new Error('Organización no disponible');
+      const rows = await sbReq('GET', 'member_memberships?select=id,user_id,plan_id,channel,starts_at,expires_at,status,amount_paid,source_label,created_at&organization_id=eq.'+encodeURIComponent(org)+'&order=created_at.desc');
       let ledger = [];
       try {
-        ledger = await sbReq('GET', 'membership_credit_ledger?select=membership_id,quantity');
+        ledger = await sbReq('GET', 'membership_credit_ledger?select=membership_id,quantity&organization_id=eq.'+encodeURIComponent(org));
       } catch (balanceError) {
         console.warn('MembershipEngineAPI.listMemberships ledger:', balanceError.message);
       }
@@ -758,20 +777,26 @@ const MembershipEngineAPI = {
     try {
       const userId = Auth.getUser()?.id;
       if (!userId) return null;
-      const rows = await sbReq('GET', `member_memberships?select=id,user_id,plan_id,channel,starts_at,expires_at,status,amount_paid,source_label,created_at&user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc&limit=1`);
-      const mm = rows?.[0] || null;
-      if (!mm) return null;
-      let plan = null;
-      if (mm.plan_id) {
-        const plans = await sbReq('GET', `membership_plans?select=id,name,code,access_type,weekly_limit,included_classes,duration_days&id=eq.${encodeURIComponent(mm.plan_id)}&limit=1`);
-        plan = plans?.[0] || null;
+      const org = await sbReq('POST','rpc/current_organization_id',{});
+      if (typeof org!=='string'||!org) return null;
+      const rows = await sbReq('GET', `member_memberships?select=id,user_id,plan_id,channel,starts_at,expires_at,status,amount_paid,source_label,created_at&organization_id=eq.${encodeURIComponent(org)}&user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc`);
+      const selected = MembershipDates.select(rows || []);
+      const mm = selected.effective;
+      if (!mm && !selected.scheduled) return null;
+      async function getPlan(row) {
+        if (!row?.plan_id) return null;
+        const plans = await sbReq('GET', `membership_plans?select=id,name,code,access_type,weekly_limit,included_classes,duration_days&organization_id=eq.${encodeURIComponent(org)}&id=eq.${encodeURIComponent(row.plan_id)}&limit=1`);
+        return plans?.[0] || null;
       }
+      const plan = await getPlan(mm);
+      const upcoming = selected.scheduled ? {...selected.scheduled,plan:await getPlan(selected.scheduled)} : null;
+      if (!mm) return {is_scheduled_only:true,scheduled:upcoming};
       let creditBalance = 0;
       if (plan?.access_type === 'class_pack') {
-        const ledger = await sbReq('GET', `membership_credit_ledger?select=quantity&membership_id=eq.${encodeURIComponent(mm.id)}`);
+        const ledger = await sbReq('GET', `membership_credit_ledger?select=quantity&organization_id=eq.${encodeURIComponent(org)}&membership_id=eq.${encodeURIComponent(mm.id)}`);
         creditBalance = (ledger || []).reduce((sum, x) => sum + Number(x.quantity || 0), 0);
       }
-      return { ...mm, plan, credit_balance: creditBalance };
+      return { ...mm, plan, credit_balance: creditBalance, is_effective:Boolean(selected.current), scheduled:upcoming };
     } catch (e) { console.warn('MembershipEngineAPI.getMineV2:', e.message); return null; }
   },
 
