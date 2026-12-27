@@ -97,6 +97,7 @@ const RenewalUI = (() => {
         if(!result?.ok||!result.transaction_id)throw new Error('No se pudo confirmar la operación. Reintenta con los mismos datos.');
         clearRequest(key);d.close();showToast('✓ Pago registrado · '+fmt(result.starts_at)+' a '+fmt(result.expires_at),4000);
         if(state.view==='members')await renderMembers();else await mount(host);
+        await RetentionTasksUI.mount();
       }catch(err){error.textContent=(err.message||'No se pudo confirmar')+' · Si el resultado es incierto, reintenta con los mismos datos.';error.hidden=false;}
       finally{busy=false;save.disabled=false;cancel.disabled=false;save.textContent='Confirmar pago';Array.from(f.elements).filter(x=>x!==save&&x!==cancel).forEach(x=>x.disabled=false);}
     };
