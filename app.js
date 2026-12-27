@@ -2254,6 +2254,7 @@ async function init() {
   el('crm-detail-modal').addEventListener('click', e => { if (e.target === el('crm-detail-modal')) closeCRMLeadDetail(); });
   el('crm-activity-save').addEventListener('click', saveCRMActivity);
   el('crm-task-save').addEventListener('click', createCRMTaskForSelectedLead);
+  initCRMFollowup();
   el('crm-trial-save').addEventListener('click', createCRMTrialForSelectedLead);
   el('crm-detail-save').addEventListener('click', saveCRMLeadDetail);
 
@@ -2601,8 +2602,9 @@ function crmTodayRange() {
 function crmTaskIsDueToday(task) {
   if (!task?.due_at || task.status !== 'pending') return false;
   const due = new Date(task.due_at);
-  const { start, end } = crmTodayRange();
-  return Number.isFinite(due.getTime()) && due >= new Date() && due <= end;
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Mexico_City', year:'numeric', month:'2-digit', day:'2-digit' });
+  return Number.isFinite(due.getTime()) && due >= now && fmt.format(due) === fmt.format(now);
 }
 
 function crmTaskIsOverdue(task) {
@@ -3247,7 +3249,9 @@ function renderCRMSalesCommandCenter(queue, allLeads, autopilot = {}) {
       <div class="crm-command-summary">
         <span><strong>${hotCount}</strong> hot</span>
         <span><strong>${urgentCount}</strong> prioritarios</span>
-        <span><strong>${Number(autopilot.overdue || 0)}</strong> vencidos</span>
+        <span><strong>${Number(autopilot.overdue || 0)}</strong> tareas vencidas</span>
+        <span><strong>${Number(autopilot.overdue_leads || 0)}</strong> leads vencidos</span>
+        <span><strong>${Number(autopilot.without_next_followup || 0)}</strong> sin próxima fecha</span>
         <span><strong>${Number(autopilot.trials_next_7d || 0)}</strong> pruebas / 7d</span>
         <span><strong>${Number(autopilot.unassigned || 0)}</strong> sin asignar</span>
       </div>
@@ -3636,6 +3640,103 @@ function renderCRMOwnerFilters(allLeads, currentUserId) {
   });
 }
 
+// One completion flow for the daily queue and the prospect detail.
+let crmFollowupContext = null;
+let crmFollowupSaving = false;
+function crmLocalDateTime(date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+}
+function crmFollowupPayload({ channel, outcome, note, nextValue, stage }, now = Date.now()) {
+  const closed = ['won','lost'].includes(stage);
+  if (!channel || !outcome) throw new Error('Selecciona canal y resultado');
+  if (outcome === 'won' && stage !== 'won') throw new Error('Registra primero la conversión del prospecto');
+  const next = closed ? null : new Date(nextValue);
+  if (!closed && (!nextValue || !Number.isFinite(next.getTime()) || next.getTime() <= now ||
+      next.getTime() > now + 365 * 86400000)) throw new Error('El próximo contacto debe ser una fecha futura, dentro de un año');
+  return { channel, outcome, note: note.trim(), nextAt: next?.toISOString() || null };
+}
+function openCRMFollowup(task, lead) {
+  if (!lead || lead.id !== task.lead_id || task.status !== 'pending') {
+    showToast('Actualiza el CRM para consultar este seguimiento'); return;
+  }
+  const dialog = el('crm-followup-dialog');
+  if (dialog.open || crmFollowupSaving) return;
+  crmFollowupContext = { task, lead };
+  const closed = ['won','lost'].includes(lead.stage);
+  el('crm-followup-form').reset();
+  el('crm-followup-name').textContent = lead.full_name || 'Prospecto';
+  el('crm-followup-task').textContent = task.title;
+  const outcome = el('crm-followup-outcome');
+  outcome.querySelector('[value="won"]').hidden = lead.stage !== 'won';
+  const next = el('crm-followup-next');
+  next.required = !closed;
+  next.disabled = closed;
+  next.min = crmLocalDateTime(new Date());
+  next.value = closed ? '' : crmLocalDateTime(new Date(Date.now() + 48 * 3600000));
+  el('crm-followup-date-group').hidden = closed;
+  el('crm-followup-help').textContent = closed
+    ? 'Prospecto cerrado: no se programará otro contacto.'
+    : 'Las demás tareas pendientes se conservan. Si deseas cerrar al prospecto, hazlo desde su ficha.';
+  el('crm-followup-error').hidden = true;
+  dialog.showModal();
+}
+function initCRMFollowup() {
+  const dialog = el('crm-followup-dialog');
+  const save = el('crm-followup-save');
+  const cancel = el('crm-followup-cancel');
+  const error = el('crm-followup-error');
+  cancel.addEventListener('click', () => { if (!crmFollowupSaving) dialog.close(); });
+  dialog.addEventListener('cancel', e => { if (crmFollowupSaving) e.preventDefault(); });
+  dialog.addEventListener('close', () => { if (!dialog.open) crmFollowupContext = null; });
+  el('crm-followup-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (crmFollowupSaving || !crmFollowupContext) return;
+    const { task, lead } = crmFollowupContext;
+    let payload;
+    try {
+      payload = crmFollowupPayload({
+        channel: el('crm-followup-channel').value,
+        outcome: el('crm-followup-outcome').value,
+        note: el('crm-followup-note').value,
+        nextValue: el('crm-followup-next').value,
+        stage: lead.stage
+      });
+    } catch (err) { error.textContent = err.message; error.hidden = false; return; }
+    crmFollowupSaving = true;
+    save.disabled = true; cancel.disabled = true;
+    save.textContent = 'Guardando…'; error.hidden = true;
+    let result;
+    try {
+      result = await CRMAPI.completeFollowupV2(task.id, payload);
+    } catch (err) {
+      error.textContent = err.message || 'No se pudo guardar. Intenta nuevamente.';
+      error.hidden = false;
+      return;
+    } finally {
+      crmFollowupSaving = false; save.disabled = false; cancel.disabled = false;
+      save.innerHTML = '<i class="ti ti-check"></i> Guardar seguimiento';
+    }
+    dialog.close();
+    showToast(result.already_completed ? 'El seguimiento ya estaba completado' : '✓ Seguimiento y resultado registrados');
+    // Refresh without reopening or clearing any unsaved inputs in the prospect detail.
+    if (crmSelectedLead?.id === lead.id) {
+      const fresh = (await CRMAPI.listLeads()).find(l => l.id === lead.id);
+      if (fresh && crmSelectedLead?.id === lead.id) {
+        const old = crmSelectedLead;
+        const stageInput = el('crm-detail-stage');
+        if (stageInput.value === old.stage) stageInput.value = fresh.stage;
+        const followupInput = el('crm-detail-followup');
+        const oldValue = old.next_follow_up_at ? crmLocalDateTime(new Date(old.next_follow_up_at)) : '';
+        if (followupInput.value === oldValue) followupInput.value = fresh.next_follow_up_at ? crmLocalDateTime(new Date(fresh.next_follow_up_at)) : '';
+        crmSelectedLead = fresh;
+        crmToggleLostReasonField();
+        await Promise.all([renderCRMActivities(lead.id), renderCRMLeadTasks(lead.id)]);
+      }
+    }
+    await renderCRM();
+  });
+}
+
 async function renderCRMTodayTasks(tasks, leadMap = {}) {
   const wrap = el('crm-today-tasks');
   if (!wrap) return;
@@ -3679,21 +3780,8 @@ async function renderCRMTodayTasks(tasks, leadMap = {}) {
       </div>
       ${lead ? `<button class="icon-btn crm-task-open" title="Abrir lead"><i class="ti ti-arrow-up-right"></i></button>` : ''}`;
 
-    row.querySelector('.crm-task-check').addEventListener('click', async () => {
-      const result = await CRMAPI.completeTask(task.id);
-      if (!result) {
-        showToast('Error al completar seguimiento');
-        return;
-      }
-
-      await CRMAPI.createActivity(
-        task.lead_id,
-        'note',
-        `Seguimiento completado: ${task.title}`
-      );
-
-      showToast('✓ Seguimiento completado');
-      await renderCRM();
+    row.querySelector('.crm-task-check').addEventListener('click', () => {
+      openCRMFollowup(task, lead);
     });
 
     const openBtn = row.querySelector('.crm-task-open');
@@ -3733,7 +3821,7 @@ async function renderCRMLeadTasks(leadId) {
     });
 
     row.innerHTML = `
-      <button class="crm-task-check" title="${task.status === 'completed' ? 'Reabrir' : 'Completar'}">
+      <button class="crm-task-check" ${!['pending','completed'].includes(task.status) ? 'disabled' : ''} title="${task.status === 'completed' ? 'Reabrir' : task.status === 'pending' ? 'Completar' : 'Cancelada'}">
         <i class="ti ti-${task.status === 'completed' ? 'circle-check-filled' : 'circle'}"></i>
       </button>
       <div class="crm-task-main">
@@ -3741,7 +3829,7 @@ async function renderCRMLeadTasks(leadId) {
         <div class="crm-task-meta">
           <span><i class="ti ti-user"></i> ${escHtml(crmStaffName(task.assigned_to))}</span>
           <span>${escHtml(dueLabel)}</span>
-          <span>${task.status === 'completed' ? 'Completada' : 'Pendiente'}</span>
+          <span>${task.status === 'completed' ? 'Completada' : task.status === 'pending' ? 'Pendiente' : 'Cancelada'}</span>
         </div>
         ${task.note ? `<div class="crm-task-note">${escHtml(task.note)}</div>` : ''}
       </div>
@@ -3750,16 +3838,14 @@ async function renderCRMLeadTasks(leadId) {
       </button>`;
 
     row.querySelector('.crm-task-check').addEventListener('click', async () => {
-      const result = task.status === 'completed'
-        ? await CRMAPI.reopenTask(task.id)
-        : await CRMAPI.completeTask(task.id);
-
-      if (!result) {
-        showToast('Error al actualizar seguimiento');
+      if (task.status === 'pending') {
+        openCRMFollowup(task, crmSelectedLead?.id === leadId ? crmSelectedLead : null);
         return;
       }
-
-      showToast(task.status === 'completed' ? 'Seguimiento reabierto' : '✓ Seguimiento completado');
+      if (task.status !== 'completed') return;
+      const result = await CRMAPI.reopenTask(task.id);
+      if (!result) { showToast('Error al reabrir seguimiento'); return; }
+      showToast('Seguimiento reabierto');
       await renderCRMLeadTasks(leadId);
       await renderCRM();
     });
