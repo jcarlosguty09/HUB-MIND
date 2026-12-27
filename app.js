@@ -201,7 +201,7 @@ function showView(v) {
   if (v === 'members') renderMembers();
   if (v === 'reports') { renderReports(); window.refreshReportExportPermissions?.(); }
   if (v === 'finance') FinanceUI.render();
-  if (v === 'crm') { renderCRM(); window.InstagramInbox?.render(); }
+  if (v === 'crm') { renderCRM(); RenewalUI.mount(el('crm-membership-renewal')); window.InstagramInbox?.render(); }
   if (v === 'competitions') CompetitionControl.render('competition-admin');
   if (v === 'hyrox-race') RaceControl.render('race-control-admin');
 }
@@ -962,7 +962,10 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
   // Estado de membresía V2. Legacy queda solo como fallback durante la migración.
   let membershipHTML = '';
   const channelLabels = { hubmind:'Hub Mind', membresia:'Hub Mind', wellhub:'WellHub', totalpass:'Total Pass', fitpass:'FitPass' };
-  if (membershipV2) {
+  if (membershipV2?.is_scheduled_only) {
+    const future=membershipV2.scheduled;
+    membershipHTML=`<div class="dash-membership-card"><div class="dash-mem-channel">Próximo acceso</div><div class="dash-mem-source">${escHtml(future.plan?.name||channelLabels[future.channel]||'Hub Mind')}</div><div class="dash-mem-status soon">Inicia ${escHtml(future.starts_at)} · aún no vigente</div></div>`;
+  } else if (membershipV2) {
     const ch = membershipV2.channel || 'hubmind';
     const plan = membershipV2.plan;
     const title = ch === 'hubmind' && plan ? plan.name : (channelLabels[ch] || ch);
@@ -973,14 +976,16 @@ const total = podiums.gold + podiums.silver + podiums.bronze;
     let statusTag = '';
     if (membershipV2.expires_at) {
       const exp = new Date(membershipV2.expires_at + 'T00:00:00');
-      const now = new Date(new Date().toLocaleDateString('en-CA', { timeZone:'America/Mexico_City' }) + 'T00:00:00');
-      const days = Math.round((exp - now) / 86400000);
+      const days = Math.round((Date.parse(membershipV2.expires_at+'T00:00:00Z') - Date.parse(MembershipDates.today()+'T00:00:00Z')) / 86400000);
       const fmtExp = exp.toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});
       if (days < 0) statusTag = `<div class="dash-mem-status expired"><i class="ti ti-alert-circle"></i> Vencida hace ${-days} día${-days===1?'':'s'} · ${fmtExp}</div>`;
       else if (days <= 7) statusTag = `<div class="dash-mem-status soon"><i class="ti ti-clock"></i> Vence en ${days} día${days===1?'':'s'} · ${fmtExp}</div>`;
       else statusTag = `<div class="dash-mem-status ok"><i class="ti ti-circle-check"></i> Vigente hasta ${fmtExp}</div>`;
     }
-    membershipHTML = `<div class="dash-membership-card"><div class="dash-mem-channel">${escHtml(title)}</div><div class="dash-mem-source">${escHtml(subtitle)}</div>${extra}${statusTag}</div>`;
+    if(!membershipV2.is_effective && (!membershipV2.expires_at || membershipV2.expires_at>=MembershipDates.today() || ['cancelled','paused'].includes(membershipV2.status))) statusTag=`<div class="dash-mem-status expired">${membershipV2.status==='cancelled'?'Cancelada':membershipV2.status==='paused'?'Pausada':'Sin vigencia actual'}</div>`;
+    const upcoming=membershipV2.scheduled;
+    const futureHTML=upcoming?`<div class="dash-mem-status soon"><i class="ti ti-calendar"></i> Próximo acceso: ${escHtml(upcoming.plan?.name||channelLabels[upcoming.channel]||'Hub Mind')} · inicia ${escHtml(upcoming.starts_at)}</div>`:'';
+    membershipHTML = `<div class="dash-membership-card"><div class="dash-mem-channel">${escHtml(title)}</div><div class="dash-mem-source">${escHtml(subtitle)}</div>${extra}${statusTag}${futureHTML}</div>`;
   } else {
     const ch = membershipLegacy?.membership_channel;
     if (ch) membershipHTML = `<div class="dash-membership-card"><div class="dash-mem-channel">${escHtml(channelLabels[ch] || ch)}</div><div class="dash-mem-source">Registro anterior · pendiente de migrar</div></div>`;
@@ -4551,13 +4556,12 @@ async function renderMembers() {
     };
   }
 
-  const [members, retention, plans, memberships] = await Promise.all([
+  const [members, plans, memberships] = await Promise.all([
     MemberAPI.list(),
-    RetentionAPI.dashboard(),
     MembershipEngineAPI.listPlans(),
     MembershipEngineAPI.listMemberships(),
   ]);
-  renderRetentionDashboard(retention);
+  RenewalUI.mount(el('retention-dashboard'));
 
   const planMap = Object.fromEntries(plans.map(p => [p.id, p]));
   const membershipsByUser = {};
@@ -4566,29 +4570,22 @@ async function renderMembers() {
     membershipsByUser[mm.user_id].push(mm);
   });
 
-  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
-  const todayDate = new Date(todayStr + 'T00:00:00');
+  const todayStr = MembershipDates.today();
+  const todayDate = new Date(todayStr + 'T00:00:00Z');
 
   function daysUntil(dateStr) {
     if (!dateStr) return null;
-    return Math.round((new Date(dateStr + 'T00:00:00') - todayDate) / 86400000);
+    return Math.round((new Date(dateStr + 'T00:00:00Z') - todayDate) / 86400000);
   }
 
-  function currentMembership(userId) {
-    const rows = membershipsByUser[userId] || [];
-    if (!rows.length) return null;
-    return [...rows].sort((a, b) => {
-      const aActive = a.status === 'active' ? 1 : 0;
-      const bActive = b.status === 'active' ? 1 : 0;
-      if (aActive !== bActive) return bActive - aActive;
-      return String(b.expires_at || '9999-12-31').localeCompare(String(a.expires_at || '9999-12-31'));
-    })[0];
-  }
-
-  function membershipState(mm) {
-    if (!mm) return 'none';
+  function accessFor(userId) { return MembershipDates.select(membershipsByUser[userId]||[],todayStr); }
+  function currentMembership(userId) { return accessFor(userId).effective; }
+  function membershipState(mm,scheduled) {
+    if (!mm) return scheduled?'scheduled':'none';
+    if (mm.status==='cancelled'||mm.status==='paused') return 'inactive';
     const days = daysUntil(mm.expires_at);
     if (mm.status === 'expired' || (days !== null && days < 0)) return 'expired';
+    if (mm.status!=='active') return 'inactive';
     if (days !== null && days <= 7) return 'soon';
     return 'active';
   }
@@ -4609,10 +4606,11 @@ async function renderMembers() {
     const selectedAccess = el('members-access-filter')?.value || 'all';
 
     const enriched = members.map(m => {
-      const mm = currentMembership(m.id);
+      const selected = accessFor(m.id);
+      const mm = selected.effective;
       const plan = mm?.plan_id ? planMap[mm.plan_id] || null : null;
       const external = mm && ['wellhub','totalpass','fitpass'].includes(mm.channel) ? mm.channel : (!mm ? legacyExternalChannel(m) : null);
-      return { ...m, _membership: mm, _plan: plan, _external: external, _state: membershipState(mm) };
+      return { ...m, _membership: mm, _plan: plan, _external: external, _scheduled: selected.scheduled, _state: membershipState(mm,selected.scheduled) };
     });
 
     const filtered = enriched.filter(m => {
@@ -4621,7 +4619,7 @@ async function renderMembers() {
         .filter(Boolean).join(' ').toLowerCase();
       if (search && !haystack.includes(search)) return false;
       if (selectedPlan !== 'all' && m._plan?.id !== selectedPlan) return false;
-      if (selectedStatus !== 'all' && m._state !== selectedStatus) return false;
+      if (selectedStatus==='scheduled' ? !m._scheduled : selectedStatus !== 'all' && m._state !== selectedStatus) return false;
       if (selectedAccess !== 'all') {
         if (selectedAccess === 'external') {
           if (!m._external) return false;
@@ -4633,7 +4631,7 @@ async function renderMembers() {
     const activeCount = enriched.filter(m => m._state === 'active' || m._state === 'soon').length;
     const soonCount = enriched.filter(m => m._state === 'soon').length;
     const expiredCount = enriched.filter(m => m._state === 'expired').length;
-    const noMembershipCount = enriched.filter(m => !m._membership && !m._external).length;
+    const noMembershipCount = enriched.filter(m => !m._membership && !m._external && !m._scheduled).length;
     el('members-stats').innerHTML = `
       <div class="checkin-stat"><span class="checkin-stat-num">${activeCount}</span><span class="checkin-stat-label">Vigentes</span></div>
       <div class="checkin-stat"><span class="checkin-stat-num">${soonCount}</span><span class="checkin-stat-label">Por vencer</span></div>
@@ -4667,7 +4665,8 @@ async function renderMembers() {
       if (m._membership && m._plan) {
         const days = daysUntil(m._membership.expires_at);
         let statusText = 'Vigente';
-        if (m._state === 'expired') statusText = days === null ? 'Vencida' : `Vencida hace ${Math.abs(days)}d`;
+        if (m._state === 'inactive') statusText = m._membership.status==='paused'?'Pausada':'Cancelada';
+        else if (m._state === 'expired') statusText = days === null ? 'Vencida' : `Vencida hace ${Math.abs(days)}d`;
         else if (m._state === 'soon') statusText = days === 0 ? 'Vence hoy' : `Vence en ${days}d`;
 
         const accessText = m._plan.access_type === 'weekly_frequency'
@@ -4683,7 +4682,7 @@ async function renderMembers() {
               <div><strong>${escHtml(m._plan.name)}</strong><span>${escHtml(accessText)}</span></div>
             </div>
             <div class="member-v2-expiry">
-              <span class="mem-expiry-tag ${m._state === 'expired' ? 'expired' : m._state === 'soon' ? 'soon' : 'ok'}">${statusText}</span>
+              <span class="mem-expiry-tag ${['expired','inactive'].includes(m._state) ? 'expired' : m._state === 'soon' ? 'soon' : 'ok'}">${statusText}</span>
               <small>${m._membership.expires_at ? 'Vence ' + new Date(m._membership.expires_at + 'T12:00:00').toLocaleDateString('es-MX', { day:'numeric', month:'short', year:'numeric' }) : 'Sin vencimiento registrado'}</small>
             </div>
           </div>`;
@@ -4697,10 +4696,14 @@ async function renderMembers() {
       } else {
         membershipHTML = `
           <div class="member-v2-membership empty">
-            <div class="member-v2-plan"><i class="ti ti-alert-circle"></i><div><strong>Sin membresía V2</strong><span>Pendiente de asignar o vincular</span></div></div>
+            <div class="member-v2-plan"><i class="ti ti-alert-circle"></i><div><strong>${m._scheduled?'Sin acceso vigente todavía':'Sin membresía V2'}</strong><span>${m._scheduled?'Tiene una membresía futura':'Pendiente de asignar o vincular'}</span></div></div>
           </div>`;
       }
 
+      if(m._scheduled){
+        const nextPlan=planMap[m._scheduled.plan_id]?.name||m._scheduled.channel;
+        membershipHTML+=`<div class="renewal-upcoming"><i class="ti ti-calendar"></i> Próximo acceso: ${escHtml(nextPlan||'Hub Mind')} · inicia ${escHtml(m._scheduled.starts_at)}</div>`;
+      }
       const card = document.createElement('div');
       card.className = 'member-card' + (m.is_active === false ? ' member-inactive' : '');
       card.innerHTML = `
@@ -4713,7 +4716,7 @@ async function renderMembers() {
             </div>
             <div class="member-email">${escHtml(m.email || '')}</div>
           </div>
-          <button class="member-membership-btn" data-user="${m.id}" title="${m._membership ? 'Renovar membresía' : 'Asignar membresía'}"><i class="ti ti-id-badge-2"></i></button>
+          <button class="member-membership-btn" data-user="${m.id}" title="Gestionar acceso manualmente"><i class="ti ti-id-badge-2"></i></button>
           ${state.role === 'master_admin' && m._membership && m._plan?.access_type === 'class_pack' ? `<button class="member-credit-edit-btn btn-secondary" data-membership="${escHtml(m._membership.id)}" data-balance="${Number(m._membership.credit_balance || 0)}" data-name="${escHtml(m.full_name || m.email || '')}" title="Editar clases restantes"><i class="ti ti-adjustments"></i> Saldo</button>` : ''}
           <button class="member-edit-btn" data-user="${m.id}" title="Editar"><i class="ti ti-dots-vertical"></i></button>
           ${zkBadge}
@@ -4839,7 +4842,7 @@ function showMembershipModal(member, membership, plans, onSaved) {
     modal.querySelector('#mm-plan-group').classList.toggle('hidden', !isHub);
     modal.querySelector('#mm-amount-group').classList.toggle('hidden', !isHub);
     modal.querySelector('#mm-note').textContent = isHub
-      ? 'Los planes y paquetes son exclusivos de Hub Mind. Un paquete nuevo carga sus créditos reales en el ledger.'
+      ? 'Gestión manual: esta acción no genera un ingreso en Finanzas. Para cobrar una renovación, utiliza Renewal Command Center.'
       : 'Los convenios externos no usan subtipos ni créditos de Hub Mind.';
   };
   modal.querySelector('#mm-channel').onchange = syncChannel;
