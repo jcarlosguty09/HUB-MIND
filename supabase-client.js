@@ -1113,7 +1113,7 @@ const CRMAPI = {
 
   async getAutopilotSummary() {
     try {
-      const rows = await sbReq('POST', 'rpc/crm_autopilot_summary', {});
+      const rows = await sbReq('POST', 'rpc/crm_autopilot_summary_v2', {});
       return Array.isArray(rows) ? (rows[0] || {}) : (rows || {});
     } catch (e) {
       console.warn('CRMAPI.getAutopilotSummary:', e.message);
@@ -1123,7 +1123,7 @@ const CRMAPI = {
 
   async runRecoveryEngine() {
     try {
-      const result = await sbReq('POST', 'rpc/crm_run_recovery_engine', {});
+      const result = await sbReq('POST', 'rpc/crm_run_recovery_engine_v2', {});
       return result || {};
     } catch (e) {
       console.warn('CRMAPI.runRecoveryEngine:', e.message);
@@ -1450,6 +1450,15 @@ const CRMAPI = {
       console.error('CRMAPI.updateTask:', e);
       return null;
     }
+  },
+
+  async completeFollowupV2(taskId, { channel, outcome, note, nextAt }) {
+    const result = await sbReq('POST', 'rpc/crm_complete_followup_v2', {
+      p_task_id: taskId, p_channel: channel, p_outcome: outcome,
+      p_note: note || null, p_next_at: nextAt || null
+    });
+    if (result?.ok !== true) throw new Error('No se pudo confirmar el seguimiento');
+    return result;
   },
 
   async completeTask(taskId) {
