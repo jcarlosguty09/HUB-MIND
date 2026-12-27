@@ -186,6 +186,7 @@ function showView(v) {
     if (v !== fallback && canRoleAccessView(state.role, fallback)) return showView(fallback);
     return;
   }
+  if(v !== 'dashboard-admin' && typeof ExecutiveDashboard !== 'undefined') ExecutiveDashboard.clear();
   state.view = v;
   document.querySelectorAll('.view').forEach(s => s.classList.remove('active'));
   el(`view-${v}`).classList.add('active');
@@ -845,12 +846,16 @@ function hideInstallBanner() { const b = el('install-banner'); if (b) b.remove()
 
 // ---- AUTH UI ----
 async function showLogin() {
+  if(typeof ExecutiveDashboard!=='undefined') ExecutiveDashboard.clear();
+  clearTimeout(_adminDashTimer); ++_adminDashGeneration;
   el('loading-screen').style.display = 'none';
   el('login-screen').classList.remove('hidden');
   el('app').classList.add('hidden');
 }
 
 async function showApp() {
+  if(typeof ExecutiveDashboard!=='undefined') ExecutiveDashboard.clear();
+  clearTimeout(_adminDashTimer); ++_adminDashGeneration;
   el('login-screen').classList.add('hidden');
   el('loading-screen').style.display = 'none';
   el('app').classList.remove('hidden');
@@ -880,6 +885,8 @@ async function showApp() {
 
 
 async function showAtleta() {
+  if(typeof ExecutiveDashboard!=='undefined') ExecutiveDashboard.clear();
+  clearTimeout(_adminDashTimer); ++_adminDashGeneration;
   el('login-screen').classList.add('hidden');
   el('loading-screen').style.display = 'none';
   el('app').classList.add('hidden');
@@ -1350,20 +1357,25 @@ async function refreshLeaderboardTable(lb, dateKey, classId, currentUserId, isAd
 }
 
 // ---- ADMIN DASHBOARD ----
+let _adminDashTimer=null, _adminDashGeneration=0;
 async function renderAdminDashboard() {
-  const container = el('admin-dashboard-content');
-  if (!container) return;
-  container.innerHTML = '<div class="atleta-loading"><i class="ti ti-loader-2"></i> Cargando...</div>';
-
-  const today = new Date().toISOString().slice(0, 10);
-  const todayLabel = new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long' });
+  if(_adminDashTimer) clearTimeout(_adminDashTimer);
+  const seq=++_adminDashGeneration;
+  const host=el('admin-dashboard-content');
+  if(!host || !['master_admin','admin'].includes(state.role)) return;
+  if(!el('hm-executive-dashboard')) host.innerHTML='<div id="hm-executive-dashboard"></div><div id="hm-daily-dashboard"></div>';
+  if(typeof ExecutiveDashboard!=='undefined') ExecutiveDashboard.mount(el('hm-executive-dashboard'),state.role);
+  const container=el('hm-daily-dashboard');
+  if(!container.innerHTML) container.innerHTML='<div class="atleta-loading"><i class="ti ti-loader-2"></i> Cargando...</div>';
+  const today=typeof ExecutiveDashboard!=='undefined'?ExecutiveDashboard.localDate():new Date().toISOString().slice(0,10);
+  const todayLabel = new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long',timeZone:'America/Mexico_City' });
 
   const [athletes, todayCheckins] = await Promise.all([
     AthleteAPI.list(),
     CheckinAPI.getForDate(today),
   ]);
 
-  await loadMonth(new Date().getFullYear(), new Date().getMonth());
+  await loadMonth(Number(today.slice(0,4)), Number(today.slice(5,7))-1);
   const todayWods = state.wods[today] || {};
   const todayHasWod = Object.values(todayWods).some(s => s && s.length);
   const activeClasses = CLASSES.filter(c => todayWods[c.id]?.length > 0);
@@ -1375,6 +1387,7 @@ async function renderAdminDashboard() {
   const nameMap = {};
   athletes.forEach(a => nameMap[a.id] = a.display_name);
 
+  if(seq!==_adminDashGeneration||state.view!=='dashboard-admin'||!['master_admin','admin'].includes(state.role)) return;
   container.innerHTML = `
     <div class="admin-dash">
       <div class="admin-greeting">
@@ -1427,7 +1440,7 @@ async function renderAdminDashboard() {
       </div>` : '<div class="lb-empty">Sin check-ins hoy todavía.</div>'}
     </div>`;
 
-  setTimeout(() => { if (state.view === 'dashboard-admin') renderAdminDashboard(); }, 30000);
+  _adminDashTimer=setTimeout(() => { if (state.view === 'dashboard-admin' && ['master_admin','admin'].includes(state.role)) renderAdminDashboard(); }, 30000);
 }
 
 // ---- CHECK-INS ----
