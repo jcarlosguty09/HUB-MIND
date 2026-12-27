@@ -167,6 +167,13 @@
     .crm-filter-btn span{display:inline-flex;min-width:19px;height:19px;align-items:center;justify-content:center;margin-left:4px;border-radius:999px;background:var(--surface2);font-size:10px}
     .crm-filter-btn.active{border-color:var(--blue);color:var(--blue)}
     .crm-card-assignee{display:flex;align-items:center;gap:5px;color:var(--text3);font-size:10px;margin-top:8px}
+    #crm-followup-dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:22px;width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;box-shadow:0 20px 80px rgba(0,0,0,.45)}
+    #crm-followup-dialog::backdrop{background:rgba(0,0,0,.66)}
+    #crm-followup-dialog .field-group{margin-bottom:12px}
+    #crm-followup-dialog .field-input{width:100%;box-sizing:border-box}
+    .crm-followup-context{border:1px solid var(--border);border-radius:12px;padding:12px;margin:12px 0 18px;display:grid;gap:4px}
+    .crm-followup-context small,.crm-followup-help{color:var(--text2);font-size:12px}
+    .crm-followup-error{color:#ef4444;font-size:12px;margin:8px 0}
     .crm-tasks-panel{margin:0 0 18px;border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden}
     .crm-tasks-panel-header{padding:13px 14px;border-bottom:1px solid var(--border)}
     .crm-tasks-panel-title{font-weight:700;font-size:14px}
@@ -1164,8 +1171,47 @@
     </div>
   </div>
 
+  <dialog id="crm-followup-dialog" aria-labelledby="crm-followup-heading">
+    <form id="crm-followup-form">
+      <div class="modal-title" id="crm-followup-heading"><i class="ti ti-circle-check"></i> Completar seguimiento</div>
+      <div class="crm-followup-context"><strong id="crm-followup-name"></strong><small id="crm-followup-task"></small></div>
+      <div class="field-group">
+        <label class="field-label" for="crm-followup-channel">Canal</label>
+        <select class="field-input" id="crm-followup-channel" required>
+          <option value="whatsapp">WhatsApp</option><option value="call">Llamada</option>
+          <option value="email">Email</option><option value="visit">Visita</option>
+          <option value="trial">Prueba</option><option value="note">Nota</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="crm-followup-outcome">Resultado del contacto</label>
+        <select class="field-input" id="crm-followup-outcome" required>
+          <option value="" disabled selected>Selecciona un resultado</option>
+          <option value="no_answer">No respondió</option><option value="interested">Interesado</option>
+          <option value="trial_requested">Quiere prueba</option><option value="follow_up">Dar seguimiento</option>
+          <option value="thinking">Lo está pensando</option><option value="not_interested">No interesado</option>
+          <option value="won" hidden>Ganado</option>
+        </select>
+      </div>
+      <div class="field-group" id="crm-followup-date-group">
+        <label class="field-label" for="crm-followup-next">Próximo contacto · hora local del dispositivo</label>
+        <input class="field-input" type="datetime-local" id="crm-followup-next" required/>
+        <div class="crm-followup-help">Sugerencia: 48 horas. Puedes cambiar la fecha y hora.</div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="crm-followup-note">Nota (opcional)</label>
+        <textarea class="field-input crm-activity-note-input" id="crm-followup-note" maxlength="3000" placeholder="Acuerdos, dudas o información útil"></textarea>
+      </div>
+      <div class="crm-followup-help" id="crm-followup-help">Las demás tareas pendientes se conservan.</div>
+      <div class="crm-followup-error" id="crm-followup-error" role="alert" hidden></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="crm-followup-cancel">Cancelar</button>
+        <button type="submit" class="save-btn" id="crm-followup-save"><i class="ti ti-check"></i> Guardar seguimiento</button>
+      </div>
+    </form>
+  </dialog>
   <div class="toast" id="toast"></div>
-  <script src="/supabase-client.js?v=scoring-v2"></script>
+  <script src="/supabase-client.js?v=crm-followup-v2"></script>
   <script src="/timer.js"></script>
   <script src="/race-control.js?v=8"></script>
   <script src="/competition-engine.js"></script>
@@ -1173,7 +1219,7 @@
   <script src="/booking-ui.js?v=unified-operations-v3"></script>
   <script src="/athlete-360.js?v=attendance-booking-v2"></script>
   <script src="/executive-dashboard.js?v=1"></script>
-  <script src="/app.js?v=executive-v1"></script>
+  <script src="/app.js?v=crm-followup-v2"></script>
   <script src="/membership-excel.js?v=1"></script>
   <script src="/reports-export.js?v=attendance-booking-v2"></script>
   <script src="/finance-ui-v2.js?v=2"></script>
