@@ -189,6 +189,9 @@
     .renewal-dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);width:min(440px,calc(100vw - 24px));border-radius:18px;padding:20px;max-height:calc(100dvh - 24px);overflow:auto}.renewal-dialog::backdrop{background:rgba(0,0,0,.65)}
     .renewal-dialog form{display:grid;gap:12px}.renewal-dialog label{font-size:12px;display:grid;gap:5px}.renewal-dialog .field-input{width:100%;box-sizing:border-box}.renewal-dialog .renewal-confirm{display:flex;align-items:flex-start;gap:8px}.renewal-preview{font-size:12px;padding:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px}.renewal-error{font-size:12px;color:#ef4444}
     @media(max-width:699px){.renewal-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.renewal-filters{grid-template-columns:1fr}.renewal-action{max-width:48%}.renewal-shell{padding:12px}}
+    .retention-owner{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,2fr) auto;align-items:center;gap:8px;border:1px solid var(--border);padding:12px;border-radius:10px;margin:12px 0}.retention-owner label{color:var(--text2);font-size:12px}.retention-owner-state{grid-column:1/-1;color:var(--text2);font-size:11px}
+    .retention-task-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.retention-task-note{overflow-wrap:anywhere;white-space:pre-wrap}.retention-task-list{max-height:360px}.retention-task-shell .renewal-action{max-width:55%}.retention-task-shell .save-btn,.retention-task-shell .btn-secondary{font-size:11px}.renewal-dialog [hidden]{display:none!important}
+    @media(max-width:699px){.retention-owner{grid-template-columns:1fr auto}.retention-owner label{grid-column:1/-1}.retention-task-shell .renewal-action{max-width:48%}.retention-task-shell .renewal-action button{width:100%}}
     .crm-tasks-panel{margin:0 0 18px;border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden}
     .crm-tasks-panel-header{padding:13px 14px;border-bottom:1px solid var(--border)}
     .crm-tasks-panel-title{font-weight:700;font-size:14px}
@@ -650,6 +653,7 @@
         </div>
         <dialog id="crm-instagram-inbox" class="ig-inbox" aria-label="Bandeja de Instagram"></dialog>
         <div id="crm-sales-command-center" class="crm-sales-command-center"></div>
+        <div id="crm-member-retention"></div>
         <div id="crm-membership-renewal"></div>
         <div id="crm-revenue-recovery" class="crm-revenue-recovery"></div>
         <div id="crm-dashboard" class="crm-dashboard"></div>
@@ -1237,8 +1241,9 @@
   <script src="/booking-ui.js?v=unified-operations-v3"></script>
   <script src="/athlete-360.js?v=attendance-booking-v2"></script>
   <script src="/executive-dashboard.js?v=1"></script>
-  <script src="/renewal-ui.js?v=1"></script>
-  <script src="/app.js?v=renewal-v1"></script>
+  <script src="/retention-tasks-ui.js?v=1"></script>
+  <script src="/renewal-ui.js?v=retention-v1"></script>
+  <script src="/app.js?v=retention-v1"></script>
   <script src="/membership-excel.js?v=1"></script>
   <script src="/reports-export.js?v=attendance-booking-v2"></script>
   <script src="/finance-ui-v2.js?v=2"></script>
