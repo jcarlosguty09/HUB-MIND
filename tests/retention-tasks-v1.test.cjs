@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ui=require('../retention-tasks-ui.js');
+const now=Date.parse('2026-12-26T15:00:00Z');
+assert.equal(ui.needsNext('no_answer'),true);
+assert.equal(ui.needsNext('promised_payment'),true);
+assert.equal(ui.needsNext('renewed'),false);
+assert.equal(ui.nextAction('declined','2026-12-28T09:00',now),null);
+assert.throws(()=>ui.nextAction('follow_up','',now),/fecha futura/);
+assert.throws(()=>ui.nextAction('no_answer','2025-01-01T00:00',now),/fecha futura/);
+assert.equal(ui.nextAction('interested','2026-12-28T15:00:00Z',now),'2026-12-28T15:00:00.000Z');
+const tasks=[{id:1,status:'pending',due_at:'2026-12-25T12:00:00Z',member_name:'Alicia',reason:'recovery_3'},{id:2,status:'pending',due_at:'2026-12-28T12:00:00Z',member_name:'Beto',reason:'renew_7'},{id:3,status:'resolved',due_at:'2026-12-24T12:00:00Z',member_name:'Ceci',reason:'pack_empty'}];
+assert.equal(ui.filterTasks(tasks,'overdue','',now).length,1);
+assert.equal(ui.filterTasks(tasks,'pending','beto',now)[0].id,2);
+assert.equal(ui.filterTasks(tasks,'history','',now)[0].id,3);
+for (const file of ['app.js','index.html','renewal-ui.js'])assert.match(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),file==='index.html'?/retention-tasks-ui.js/:/RetentionTasksUI.mount/);
+console.log('Retention V1: outcome, required next date, history, filtering and integration checks passed');

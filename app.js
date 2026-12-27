@@ -201,7 +201,7 @@ function showView(v) {
   if (v === 'members') renderMembers();
   if (v === 'reports') { renderReports(); window.refreshReportExportPermissions?.(); }
   if (v === 'finance') FinanceUI.render();
-  if (v === 'crm') { renderCRM(); RenewalUI.mount(el('crm-membership-renewal')); window.InstagramInbox?.render(); }
+  if (v === 'crm') { renderCRM(); RetentionTasksUI.mount(el('crm-member-retention')); RenewalUI.mount(el('crm-membership-renewal')); window.InstagramInbox?.render(); }
   if (v === 'competitions') CompetitionControl.render('competition-admin');
   if (v === 'hyrox-race') RaceControl.render('race-control-admin');
 }
