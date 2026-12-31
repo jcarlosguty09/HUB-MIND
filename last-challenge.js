@@ -19,7 +19,7 @@ const WODS={
  ['62 Wall Balls (×2) Syn','31 Box Jumps (×2) Syn'],
  ['31 Cal Bike (×4)','62 Sandbag Squats (Syn)'],
  ['240 m Heavy Farmer Carry (×2) Syn','62 KB Swings (×2) Syn'],
- ['31 Box Jump Overs over the Worm (×4)','62 Worm Sit-ups (×4)']
+ ['31 BJ Over the Worm (×4)','62 Worm Sit-ups (×4)']
  ]};
 const COLORS=['#48baff','#fb547b','#34d7b0','#b18aff','#f2ce58','#f79048','#a6d96a'];
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
