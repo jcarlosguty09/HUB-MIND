@@ -4,22 +4,22 @@
 const E=window.LastChallengeEngine;
 const WODS={
  crossfit:[
- ['600 m Row (×4)','31 Devil Press (×2) Syn'],
- ['120 m Sled Push (×4)'],
- ['600 m SkiErg (×4)','62 D-ball Pass (×2) AC'],
- ['31 Worm Squats (×4)','31 Worm Shoulder to Shoulder (×4)','Principiantes: 1 ronda · Intermedios: 2 rondas'],
- ['31 Cal Bike (×4)','62 Sandbag Squats (Syn)'],
+ ['600 m Row c/u (×4 simult.)','31 Devil Press (×2) Syn'],
+ ['120 m Team Sled Push (×4 juntos)'],
+ ['600 m SkiErg c/u (×4)','62 D-ball Pass total (×2 AC, sin Syn)'],
+ ['31 Worm Squats (×4)','31 Worm Shoulder to Overhead (×4)','Principiantes: 1 ronda · Intermedios/avanzados: 2'],
+ ['31 Cal Bike c/u (×4 simult.)','62 Sandbag Squats total (×2 Syn)'],
  ['240 m Heavy Farmer Carry (×2) Syn','62 KB Swings (×2) Syn'],
  ['62 Synchro Box Jump Overs (×2)','31 Wall Balls (×2) Syn']
  ],
  hyrox:[
- ['600 m Row (×4)','62 DB Push Press (×2) Syn'],
- ['120 m Sled Push (×4)'],
- ['600 m SkiErg (×4)','62 DB Lunges (×2) Syn'],
+ ['600 m Row c/u (×4 simult.)','62 DB Push Press (×2) Syn'],
+ ['120 m Team Sled Push (×4 juntos)'],
+ ['600 m SkiErg c/u (×4)','62 DB Lunges (×2) Syn'],
  ['62 Wall Balls (×2) Syn','31 Box Jumps (×2) Syn'],
- ['31 Cal Bike (×4)','62 Sandbag Squats (Syn)'],
+ ['31 Cal Bike c/u (×4 simult.)','62 Sandbag Squats total (×2 Syn)'],
  ['240 m Heavy Farmer Carry (×2) Syn','62 KB Swings (×2) Syn'],
- ['31 BJ Over the Worm (×4)','62 Worm Sit-ups (×4)']
+ ['31 Burpees Over the Worm (×4 Syn)','62 Worm Sit-ups (×4) · tocar el Worm']
  ]};
 const COLORS=['#48baff','#fb547b','#34d7b0','#b18aff','#f2ce58','#f79048','#a6d96a'];
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
